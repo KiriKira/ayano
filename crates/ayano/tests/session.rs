@@ -173,6 +173,8 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     slide(&mut s, &path("mingtian")); back(&mut s, &["ming"]); slide(&mut s, &path("nian")); assert_eq!(s.text(0).unwrap(), "明年"); back(&mut s, &["ming"]); ty(&mut s, "nian"); assert_eq!(s.text(0).unwrap(), "明年"); back(&mut s, &["ming'nia"]);
     // Words that were chosen come back when nothing is left behind them, still in syllables.
     s.reset(); slide(&mut s, &path("womenmingtianqu")); pick(&mut s, "我们"); back(&mut s, &["我们ming'tian", "我们ming", "wo'men", "wo", ""]); assert!(!s.is_composing());
+    // The same when only the first half of a candidate was kept.
+    slide(&mut s, &path("womenmingtianqu")); assert!(s.pieces(0).concat().starts_with("我们明天") && s.keep(0, 2)); assert_eq!(s.preedit(), "我们ming'tian'qu"); back(&mut s, &["我们ming'tian", "我们ming", "wo'men", "wo", ""]); assert!(!s.is_composing());
     // A stroke that is still being drawn goes as a whole, and is drawn on.
     slide(&mut s, &path("mingtian")); assert!(s.glide(&path("tianqi"), false)); back(&mut s, &["ming'tian"]); slide(&mut s, &path("tianqi")); assert_eq!(s.text(0).unwrap(), "明天天气");
 }
@@ -206,15 +208,41 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 #[test] fn learns_how_somebody_slides() {
     use typemore_core::glide::{qwerty, trace, Habit}; let (mut s, _u) = need!("slides"); let k = qwerty(); let (dx, dy) = (0.3, 0.2);
     let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).map(|p| (p.0 + dx, p.1 + dy)).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
-    s.set_learning(false); s.glide(&path("women"), false); s.end_glide(); s.backspace(); s.reset(); s.key('a', &[]); s.select(0); assert!(s.traced.is_empty());
+    s.set_learning(false); s.glide(&path("women"), false); s.end_glide(); s.backspace(); s.reset(); s.key('a', &[]); s.select(0); assert!(s.traced.0.is_empty());
     for w in ["women", "mingtian", "xianzai", "zhongguo", "pengyou", "gongzuo", "women", "mingtian", "xianzai", "pengyou"] { s.reset(); let shown = s.glide(&path(w), false); s.end_glide(); assert!(shown); if s.preedit().replace('\'', "") == w { s.select(0); } let t = std::mem::take(&mut s.traced); s.habit.learn(&t); }
     let a = s.habit.applied(&k); let mean = |f: fn((f32, f32)) -> f32| (0..26).map(|i| f(a[i]) - f(k[i])).sum::<f32>() / 26.0; let (x, y) = (mean(|p| p.0), mean(|p| p.1)); assert!((0.12..0.35).contains(&x) && (0.07..0.25).contains(&y), "{x} {y}");
     assert_eq!(Habit::default().applied(&k), k);
     // A thumb that does not reach the sides: what the other keys show is expected of those that were never seen, each on its own side.
-    let mut short = Habit::default(); for c in b"wertyuiosdfghjkxcvbnm" { let i = (c - b'a') as usize; short.learn(&[(i as u8, (5.0 - k[i].0) * 0.06, 0.0); 9]); } let a = short.applied(&k); let off = |c: u8| { let i = (c - b'a') as usize; a[i].0 - k[i].0 }; assert!(off(b'q') > 0.1 && off(b'p') < -0.1 && off(b'g').abs() < 0.05, "{} {} {}", off(b'q'), off(b'p'), off(b'g'));
+    let mut short = Habit::default(); for c in b"wertyuiosdfghjkxcvbnm" { let i = (c - b'a') as usize; short.learn(&(vec![(i as u8, (5.0 - k[i].0) * 0.06, 0.0); 9], Default::default())); } let a = short.applied(&k); let off = |c: u8| { let i = (c - b'a') as usize; a[i].0 - k[i].0 }; assert!(off(b'q') > 0.1 && off(b'p') < -0.1 && off(b'g').abs() < 0.05, "{} {} {}", off(b'q'), off(b'p'), off(b'g'));
     // In the middle of the keys there is little to learn, only that turns are not cut as short as most people do, and nothing at all from a stroke that means something else.
-    let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, b"women", &k, &k, 0.0).iter().all(|t| t.1.abs() < 0.5 && t.2.abs() < 0.5)); assert!(trace(&mid, b"quanbu", &k, &k, 0.0).is_empty());
-    s.reset(); s.set_lang(Lang::En); s.glide(&path("keyboard"), false); s.end_glide(); s.select(0); assert_eq!(s.traced.len(), 8);
+    let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, &[], b"women", &k, &k, 0.0, &Default::default()).0.iter().all(|t| t.1.abs() < 0.5 && t.2.abs() < 0.5)); let (v, m) = trace(&mid, &[], b"quanbu", &k, &k, 0.0, &Default::default()); assert!(v.is_empty() && m.iter().all(|&x| x == 0.0));
+    s.reset(); s.set_lang(Lang::En); s.glide(&path("keyboard"), false); s.end_glide(); s.select(0); assert_eq!(s.traced.0.len(), 8);
+}
+/// One hand goes far past the last letter when it slides right and stops short when it slides left. The other hand is taken to do the same the other way round until it has shown what it does.
+#[test] fn hands_learn_from_each_other() {
+    use typemore_core::glide::{qwerty, trace, From, Habit, Manner}; let k = qwerty(); let m = Manner::default(); let twin = |b: u8| b"lcbjihgfedsazxwqpukyrvontm"[(b - b'a') as usize]; let words = ["women", "mingtian", "xianzai", "zhongguo", "pengyou", "gongzuo", "shijie", "keyi", "zenme", "dajia"];
+    let draw = |w: &[u8], way: f32| { let mut c: Vec<(f32, f32)> = w.iter().map(|b| k[(b - b'a') as usize]).collect(); let n = c.len(); let v = (c[n - 1].0 - c[n - 2].0, c[n - 1].1 - c[n - 2].1); let l = v.0.hypot(v.1 * 1.3); let far = if v.0 * way > 0.0 { 0.45 } else { -0.1 }; c[n - 1].0 += v.0 / l * far; c[n - 1].1 += v.1 / l * far;
+        let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t + 0.1 * way, x[0].1 + (x[1].1 - x[0].1) * t + 0.15)); } } p.push((c[n - 1].0 + 0.1 * way, c[n - 1].1 + 0.15)); p };
+    let hand = |way: f32| { let mut h = Habit::default(); for _ in 0..4 { for w in words { let w: Vec<u8> = w.bytes().map(|b| if way > 0.0 { b } else { twin(b) }).collect(); let a = h.applied(&k); let t = trace(&draw(&w, way), &[], &w, &a, &k, 0.0, &m); h.learn(&t); } } h };
+    let (right, left) = (hand(1.0), hand(-1.0)); let past = |h: &Habit, x: f32| { let d = h.manner(&m).drift; d[0] * x + d[4] }; assert!(past(&right, 1.0) > 0.2 && past(&right, -1.0) > -0.1 && past(&left, -1.0) < -0.2 && past(&left, 1.0) < 0.1, "{:?} {:?}", right.manner(&m).drift, left.manner(&m).drift);
+    let near = |a: &Habit, b: &Habit| { let (x, y) = (a.applied(&k), b.applied(&k)); (0..26).all(|i| (x[i].0 - y[i].0).abs() < 0.02 && (x[i].1 - y[i].1).abs() < 0.02) && a.manner(&m).drift.iter().zip(b.manner(&m).drift).all(|(x, y)| (x - y).abs() < 0.02) };
+    let from = |o: &Habit, f: From, most: f32| { let mut h = Habit::default(); h.borrow(o, f, most); h }; assert!(near(&from(&right, From::Other, 1e4), &left)); assert!(near(&from(&right, From::Same, 1e4), &right)); assert!(!near(&right, &left));
+    // Nobody knows which hand: what goes right for one goes left for the other, so only the rest is left. A little is a start and no more.
+    let any = from(&right, From::Any, 1e4); assert!(near(&any, &from(&left, From::Any, 1e4))); let a = any.applied(&k); assert!((0..26).map(|i| a[i].0 - k[i].0).sum::<f32>().abs() < 0.3 && (0..26).map(|i| a[i].1 - k[i].1).sum::<f32>() > 1.0);
+    let mut own = left; own.borrow(&right, From::Same, 4.0); let (a, b, c) = (past(&own, -1.0), past(&left, -1.0), past(&right, -1.0)); assert!((a - b).abs() < (a - c).abs()); assert!(near(&from(&right, From::Same, 0.0), &Habit::default()));
+}
+/// The same line is ti or tui. How long it took to get from t to i tells, for hands of any speed once they are known.
+#[test] fn letters_on_the_way_take_time() {
+    use typemore_core::glide::{qwerty, Habit, Manner}; let (mut s, _u) = need!("pace"); let k = qwerty(); s.set_learning(false);
+    // Straight from letter to letter at an even speed, each way taking what it takes with so many ms for a letter.
+    let draw = |w: &str, unit: f32| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let (mut p, mut t, mut at) = (vec![], vec![], 0.0); for x in c.windows(2) { let long = (x[1].0 - x[0].0).hypot((x[1].1 - x[0].1) * 1.3); let ms = unit * (1.0 + 0.19 * long); for i in 0..10 { let i = i as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * i, x[0].1 + (x[1].1 - x[0].1) * i)); t.push(at + ms * i); } at += ms; } p.push(*c.last().unwrap()); t.push(at); (p, t) };
+    for unit in [60.0, 130.0, 280.0] {
+        s.habit = Habit::default(); s.manner = Manner::default(); for w in ["women", "mingtian", "xianzai", "pengyou", "women", "mingtian"] { s.reset(); let (p, t) = draw(w, unit); assert!(s.glide_timed(&p, &t, false)); s.end_glide(); s.select(0); let t = std::mem::take(&mut s.traced); s.habit.learn(&t); } let pace = s.habit.manner(&s.manner).pace; assert!((pace - unit.ln()).abs() < 0.25, "{unit}: {pace}");
+        let mut read = |w: &str, timed: bool| { s.reset(); let (p, t) = draw(w, unit); s.glide_timed(&p, if timed { &t } else { &[] }, false); s.end_glide(); s.preedit() }; assert_eq!((read("ti", true), read("tui", true)), ("ti".into(), "tui".into()), "{unit}"); assert_eq!(read("ti", false), read("tui", false));
+    }
+    // Times that make no sense are the same as none, and nothing is learned from them.
+    let (p, t) = draw("women", 100.0); let stuck: Vec<f32> = t.iter().map(|&x| if x > 200.0 { x - 150.0 } else { x }).collect(); let mut nan = t.clone(); nan[9] = f32::NAN; let slow = t.iter().map(|x| x * 1e4).collect(); let plain = { s.reset(); s.glide(&p, false); s.end_glide(); let c = top(&s, 12); s.reset(); c };
+    for t in [vec![0.0; 41], vec![1.0; 3], (0..41).map(|i| -i as f32).collect(), vec![f32::MAX; 41], stuck, nan, slow] { let before = s.habit.moves; s.reset(); assert!(s.glide_timed(&p, &t, false)); s.end_glide(); assert_eq!(top(&s, 12), plain); s.select(0); let t = std::mem::take(&mut s.traced); assert!(t.1[0] == 1.0 && t.1[5..7] == [0.0; 2]); s.habit.learn(&t); let after = s.habit.moves; assert!((after[6] / after[5] - before[6] / before[5]).abs() < 1e-4); }
 }
 
 /// Words from the pack behave like any other: found, committed, learned, and still known after a restart.
@@ -339,6 +367,41 @@ fn tell(s: &mut Session, t: &str) { let (told, next) = syllables(s); let i = nex
     fresh(&mut s, "jqui"); assert_eq!(syllables(&mut s).1[0], "jiu"); tell(&mut s, "qu"); assert!(top(&s, 20).iter().all(|t| "去取趣区曲屈驱趋渠龋瞿蛆祛".contains(t.chars().next().unwrap())), "{:?}", top(&s, 20)); s.syllable(0); assert_eq!(s.text(0).unwrap(), "就是");
     fresh(&mut s, "nihc"); s.syllable(0); assert_eq!(s.text(0).unwrap(), "你好"); assert!((0..s.count()).all(|i| !s.text(i).unwrap().starts_with('比')));
 }
+
+/// An English word chosen while typing Chinese is second the next time and first the time after, until something else is chosen.
+#[test] fn english_that_was_chosen() {
+    let (mut s, u) = need!("english"); let at = |s: &Session, w: &str| (0..s.count()).find(|&i| s.text(i).as_deref() == Some(w));
+    for (k, w) in [("game", "game"), ("china", "China"), ("change", "change"), ("token", "token"), ("app", "app"), ("pr", "PR")] {
+        s.clear_learned(); fresh(&mut s, k); let first = at(&s, w).unwrap(); assert!(first > 0, "{w}"); let zh = s.text(0).unwrap();
+        pick(&mut s, w); assert_eq!(committed(&mut s), w); fresh(&mut s, k); assert_eq!(at(&s, w), Some(1), "{w}: {:?}", top(&s, 5)); pick(&mut s, w); committed(&mut s); fresh(&mut s, k); assert_eq!(at(&s, w), Some(0), "{w}: {:?}", top(&s, 5));
+        // Every candidate is there once, and typing the last letter again changes nothing.
+        let v = top(&s, 30); let mut d = v.clone(); d.sort(); d.dedup(); assert_eq!(d.len(), v.len(), "{v:?}"); s.backspace(); ty(&mut s, &k[k.len() - 1..]); assert_eq!(top(&s, 30), v);
+        // Not wanted this time: back behind the Chinese.
+        pick(&mut s, &zh); s.reset(); committed(&mut s); fresh(&mut s, k); assert!(at(&s, w).unwrap() > 0, "{w}: {:?}", top(&s, 5));
+    }
+    // It is still known after a restart, is not learned when nothing may be, and goes for good when it is not to be recommended.
+    s.clear_learned(); for _ in 0..2 { fresh(&mut s, "game"); pick(&mut s, "game"); } s.save().unwrap(); let mut t = Session::new(&u); load(&mut t, &dict().unwrap()); ty(&mut t, "game"); assert_eq!(t.text(0).unwrap(), "game");
+    t.forget(0); fresh(&mut t, "game"); assert_eq!(at(&t, "game"), None); t.clear_learned(); t.set_learning(false); for _ in 0..3 { fresh(&mut t, "game"); pick(&mut t, "game"); } fresh(&mut t, "game"); assert_eq!(at(&t, "game"), Some(3));
+    // Pinyin does not suffer from English that looks like it.
+    s.clear_learned(); for (k, w) in [("men", "men"), ("dan", "Dan"), ("hen", "hen"), ("game", "game")] { for _ in 0..4 { fresh(&mut s, k); if at(&s, w).is_some() { pick(&mut s, w); committed(&mut s); } } }
+    for (k, w) in [("womenkaishi", "我们开始"), ("nanrenhenduo", "男人很多"), ("danshiwobuzhidao", "但是我不知道"), ("women", "我们"), ("henhao", "很好")] { fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), w); }
+}
+/// The first half of a sentence is right: it stays, and what was typed for the rest can be chosen again.
+#[test] fn keeping_the_first_half() {
+    let (mut s, _u) = need!("keep"); s.set_predict(false);
+    fresh(&mut s, "woyongpythonxiedaima"); assert_eq!(s.text(0).unwrap(), "我用Python写代码"); assert_eq!(s.pieces(0), ["我", "用", "Python", "写", "代", "码"]);
+    assert!(!s.keep(0, 0) && !s.keep(0, 6) && !s.keep(0, 9)); assert!(s.keep(0, 3)); assert_eq!(s.text(0).unwrap(), "写代码"); assert_eq!(s.preedit(), "我用Pythonxie'dai'ma"); s.select(0); assert_eq!(committed(&mut s), "我用Python写代码");
+    // In the middle of a word, for initials, for nine keys and for double pinyin; and deleting goes back over it.
+    fresh(&mut s, "zhonghuarenmingongheguo"); assert_eq!(s.text(0).unwrap(), "中华人民共和国"); assert!(s.keep(0, 3)); assert!(s.preedit().starts_with("中华人min")); s.select(0); assert!(committed(&mut s).starts_with("中华人民"));
+    fresh(&mut s, "jintiantianqihenhao"); let n = s.pieces(0).len(); assert_eq!(n, 6); for k in 1..n { fresh(&mut s, "jintiantianqihenhao"); let t: String = s.pieces(0)[..k].concat(); assert!(s.keep(0, k)); assert!(s.preedit().starts_with(&t)); while s.is_composing() { s.backspace(); } assert_eq!(s.preedit(), ""); }
+    fresh(&mut s, "nihao"); let i = (0..s.count()).find(|&i| s.text(i).as_deref() == Some("你")).unwrap(); assert!(s.pieces(i).is_empty() && !s.keep(i, 1) && s.pieces(9999).is_empty());
+    // Syllables picked by hand behind it still hold, those within it are done with; and what comes next can be picked.
+    for t in ["fangan", "fan'gan"] { fresh(&mut s, t); tell(&mut s, "fan"); tell(&mut s, "gan"); assert!(s.keep(0, 1), "{t}"); assert_eq!(syllables(&mut s), (vec!["gan".into()], vec![]), "{t}"); assert!(s.preedit().starts_with('反')); s.select(0); assert!(committed(&mut s).starts_with('反')); }
+    fresh(&mut s, "wentida"); tell(&mut s, "wen"); assert!(s.keep(0, 1)); let (told, next) = syllables(&mut s); assert!(told.is_empty()); assert_eq!(next[0], "ti");
+    let han = |t: &str| t.chars().count();
+    for (scheme, k) in [(Scheme::T9, "5468426842644326"), (Scheme::Flypy, "jbtmtmqihfhc")] { s.zh.as_mut().unwrap().configure(scheme, 0, true); fresh(&mut s, k); let p = s.pieces(0); assert_eq!(han(&s.text(0).unwrap()), p.len(), "{p:?}"); assert!(s.keep(0, 2)); assert!(s.preedit().starts_with(&p[..2].concat())); s.select(0); assert!(committed(&mut s).starts_with(&p[..2].concat())); }
+    s.set_lang(Lang::En); ty(&mut s, "hello"); assert!(s.pieces(0).is_empty() && !s.keep(0, 1));
+}
 fn pieces(s: &Session) -> Vec<String> { s.zh.as_ref().unwrap().line().into_iter().map(|p| p.text).collect() }
 fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap(); z.place(&z.line()) }
 /// A syllable that was pointed at is typed anew, and what stands around it stays.
@@ -372,4 +435,39 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     let (mut s, _u) = need!("middle3"); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|c| k[(c - b'a') as usize]).collect::<Vec<_>>();
     fresh(&mut s, "womenmingtianqu"); s.point(2); for n in 1..=3 { s.glide(&path("jin")[..n], false); } s.end_glide(); assert_eq!(s.text(0).unwrap(), "我们今天去"); assert_eq!(place(&s), Some((3, false)));
     s.glide(&path("nian"), false); s.end_glide(); assert_eq!(s.preedit(), "wo'men'jin'nian'tian'qu"); for _ in 0..4 { s.backspace(); } assert_eq!(s.preedit(), "wo'men'jin'tian'qu");
+}
+/// Keeping half of a candidate and pointing at a syllable go together, whichever comes first.
+#[test] fn keeping_and_pointing() {
+    let (mut s, _u) = need!("keep_point"); s.set_predict(false); let k = "jintianwanshangchifan";
+    fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), "今天晚上吃饭"); assert!(s.keep(0, 4)); assert_eq!(pieces(&s), ["今", "天", "晚", "上", "chi", "fan"]);
+    s.point(1); assert_eq!(pieces(&s), ["jin", "tian", "wan", "shang", "chi", "fan"]); assert_eq!(place(&s), Some((2, true))); ty(&mut s, "nian"); s.select(0); assert_eq!(committed(&mut s), "今年晚上吃饭");
+    // What is kept ends the typing in the middle, as choosing does: keys go behind it all.
+    fresh(&mut s, k); s.point(2); assert!(s.keep(0, 2)); assert_eq!(place(&s), None); ty(&mut s, "le"); assert_eq!(s.preedit(), "今天wan'shang'chi'fan'le");
+    fresh(&mut s, "jintianwenshangchifan"); s.point(2); ty(&mut s, "wan"); assert!(s.keep(0, 3)); assert_eq!((s.preedit(), place(&s)), ("今天晚shang'chi'fan".into(), None));
+    while s.is_composing() { s.backspace(); } assert_eq!(s.preedit(), "");
+}
+/// Half of what was slid is kept: strokes within it are known to be right, one it ends in the middle of is not, and the others go on.
+#[test] fn keeping_strokes() {
+    let (mut s, _u) = need!("keep_strokes"); s.set_predict(false); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|b| k[(b - b'a') as usize]).collect::<Vec<_>>();
+    for (n, left, seen) in [(2, "我们ming'tian", 13), (3, "我们明tian", 5)] {
+        s.reset(); for w in ["women", "mingtian"] { assert!(s.glide(&path(w), false)); s.end_glide(); } assert_eq!(s.text(0).unwrap(), "我们明天");
+        assert!(s.keep(0, n)); assert_eq!(s.preedit(), left); assert!(s.traced.0.is_empty(), "nothing is written yet"); s.select(0); assert_eq!(committed(&mut s), "我们明天"); assert_eq!(std::mem::take(&mut s.traced).0.len(), seen);
+    }
+    s.reset(); for w in ["women", "mingtian"] { s.glide(&path(w), false); s.end_glide(); } assert!(s.keep(0, 2)); assert!(s.glide(&path("beijing"), false)); s.end_glide(); assert_eq!(s.preedit(), "我们ming'tian'bei'jing"); s.backspace(); s.backspace(); assert_eq!(s.preedit(), "我们ming'tian"); s.backspace(); assert_eq!(s.preedit(), "我们ming");
+}
+/// A word with fewer characters than syllables, as lists that people make have them, is one piece, and counts as one when the first half is kept.
+#[test] fn keeping_words_shorter_than_their_reading() {
+    let (mut s, _u) = need!("keep_short"); s.set_predict(false); let id = |t: &str| typemore_core::pinyin::id(t).unwrap(); let none = typemore_core::user::NONE;
+    for _ in 0..30 { s.zh.as_mut().unwrap().user.observe(none, &[id("qian"), id("wa")], "瓩", none, 1.0); s.zh.as_mut().unwrap().user.observe(none, &[id("ying"), id("li"), id("mi")], "吋寸", none, 1.0); }
+    s.set_learning(false);
+    for (keys, want, parts) in [("qianwajintianwanshang", "瓩今天晚上", vec!["瓩", "今", "天", "晚", "上"]), ("jintianqianwawanshang", "今天瓩晚上", vec!["今", "天", "瓩", "晚", "上"]), ("jintianyinglimiwanshang", "今天吋寸晚上", vec!["今", "天", "吋寸", "晚", "上"])] {
+        for n in 1..parts.len() { fresh(&mut s, keys); assert_eq!(s.text(0).unwrap(), want); assert_eq!(s.pieces(0), parts); assert!(s.keep(0, n)); let kept = parts[..n].concat(); assert!(s.preedit().starts_with(&kept), "{}", s.preedit()); s.select(0); assert!(committed(&mut s).starts_with(&kept)); }
+    }
+}
+/// English that was chosen before does not come first any more once it is never to be suggested again, wherever that was said.
+#[test] fn english_that_is_blocked() {
+    let (mut s, _u) = need!("blocked"); let at = |s: &Session, w: &str| (0..s.count()).find(|&i| s.text(i).as_deref() == Some(w));
+    let chosen = |s: &mut Session| { s.clear_learned(); for _ in 0..2 { fresh(s, "game"); pick(s, "game"); committed(s); } fresh(s, "game"); assert_eq!(at(s, "game"), Some(0)); };
+    chosen(&mut s); s.zh.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), None, "{:?}", top(&s, 5)); s.zh.as_mut().unwrap().user.unblock("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), Some(0));
+    chosen(&mut s); s.en.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert!(at(&s, "game") != Some(0) && at(&s, "game") != Some(1), "{:?}", top(&s, 5));
 }
