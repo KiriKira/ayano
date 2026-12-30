@@ -16,6 +16,8 @@ pub const NONE: u32 = u32::MAX;
 const HALF_LIFE: f32 = 3000.0;
 /// About what the uses of somebody who writes every day add up to, old ones counting less.
 const A_LOT: f32 = 4000.0;
+/// How many times the uses of the word used most of those that read the same a word is given that is to rank higher.
+const OUTDO: f32 = 2.0;
 const MAX_WORDS: usize = 24_000;
 const MAX_NEXT: usize = 24;
 /// How many pieces of text can be taken back.
@@ -68,7 +70,16 @@ impl User {
     #[inline] pub fn worth(&self, i: u32) -> f32 { self.eff(i) + self.words[i as usize].lift }
     fn total(&self) -> f32 { decay(self.total, self.tick - self.total_at) }
     /// Its share of everything written. What it is given on top counts as it does for somebody who has written a lot: as a share of next to nothing, a handful of uses would make it as likely as 的.
-    #[inline] pub fn p_uni(&self, i: u32) -> f32 { let n = self.total() + 60.0; self.eff(i) / n + self.words[i as usize].lift / n.max(A_LOT) }
+    /// Before that it makes up for the uses of other words that read the same: somebody who has just begun has used 时间 for a twentieth of everything after three times, and 实践 is to rank higher all the same.
+    #[inline] pub fn p_uni(&self, i: u32) -> f32 {
+        let n = self.total() + 60.0; let own = self.eff(i); let lift = self.words[i as usize].lift; if lift == 0.0 { return own / n; }
+        (own + (OUTDO * self.most_used_beside(i) - own).clamp(0.0, lift)) / n + lift / n.max(A_LOT)
+    }
+    /// Uses of the word used most of the others that read like `i`.
+    fn most_used_beside(&self, i: u32) -> f32 {
+        let key = &self.words[i as usize].key; let s = self.order.partition_point(|&o| self.words[o as usize].key < *key);
+        self.order[s..].iter().take_while(|&&o| self.words[o as usize].key == *key).filter(|&&o| o != i).map(|&o| self.eff(o)).fold(0.0, f32::max)
+    }
     /// How many more uses raise the share of a word, new or not, by `more`.
     pub fn uses_for(&self, i: u32, more: f32) -> f32 { let n = self.total() + 60.0; let to = more + if i == NONE { 0.0 } else { self.eff(i) / n }; if to < 1.0 { more * n / (1.0 - to) } else { f32::MAX } }
     #[inline] pub fn p_bi(&self, prev: u32, i: u32) -> f32 {
