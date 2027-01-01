@@ -1,4 +1,4 @@
-use typemore_core::jadict::{build::Row, CONN_STEP};
+use ayano::jadict::{build::Row, CONN_STEP};
 use std::{collections::{HashMap, HashSet}, fs, path::Path};
 
 pub fn build(dir: &str, out: &str) {
@@ -26,5 +26,5 @@ pub fn build(dir: &str, out: &str) {
     let mut ids: HashMap<&[u8], u16> = HashMap::new(); let (mut crow, mut conn) = (vec![], vec![]);
     for r in m.chunks(n) { let k = ids.len() as u16; let id = *ids.entry(r).or_insert_with(|| { conn.extend_from_slice(r); k }); crow.push(id); }
     eprintln!("{} entries, {} of {n} connection rows unique", rows.len(), ids.len());
-    typemore_core::jadict::build::emit(rows, &chars, &crow, &conn, None).write(Path::new(out)).unwrap();
+    ayano::jadict::build::emit(rows, &chars, &crow, &conn, None).write(Path::new(out)).unwrap();
 }

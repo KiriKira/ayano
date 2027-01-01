@@ -5,7 +5,7 @@
 //! What a kept one does not explain goes to the next lower level, with absolute discounting. The lower level is made of what is left
 //! over (as Kneser-Ney does with what is not kept), so that a word that comes mostly in kept pairs is not offered for others as often.
 use crate::{classes::cluster, ngram::{shard, vocab, DIGIT, EOS, LIM, SH}};
-use typemore_core::{bin::{Container, Ranked, Writer}, zhdict::ZhDict};
+use ayano::{bin::{Container, Ranked, Writer}, zhdict::ZhDict};
 use std::{collections::HashMap, fs, path::Path, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 
 fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d) }

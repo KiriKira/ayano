@@ -6,7 +6,7 @@ https://huggingface.co/datasets/futo-org/swipe.futo.org
   real_glide.py strokes OUT.tsv FILE.jsonl...
       One line for each stroke on QWERTY with one finger: who, word, how much higher than wide the keys are, width of the keyboard, FUTO's `distance`, when, points (ms,x,y;... in key
       widths and rows). OUT.fit.tsv and OUT.held.tsv get at most 60 of each person, people in the one are not in the other: tune with the first, report the second.
-  typemore-tools letters REAL.tsv > REAL.let
+  ayano-tools letters REAL.tsv > REAL.let
       Where each letter was drawn. Set P=side=.5,start=.5,end=.5 so that what is assumed of hands does not shape what is found.
   real_glide.py piece REAL.tsv REAL.let WORDS OUT SEED LIMIT
       There is no public set of pinyin strokes, so these are put together from pieces of real ones, the way speech is from recordings: every letter as somebody drew it between two letters

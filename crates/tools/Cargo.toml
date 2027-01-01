@@ -1,12 +1,12 @@
 [package]
-name = "typemore-tools"
+name = "ayano-tools"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-typemore-core = { path = "../core" }
+ayano = { path = "../ayano" }
 memmap2 = "0.9"
 
 [features]
-prof = ["typemore-core/prof"]
+prof = ["ayano/prof"]

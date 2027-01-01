@@ -1,4 +1,4 @@
-use typemore_core::{bin::Container, pinyin, zhdict::{build::{emit, Lm, E}, ZhDict, LM_NONE}};
+use ayano::{bin::Container, pinyin, zhdict::{build::{emit, Lm, E}, ZhDict, LM_NONE}};
 use std::{collections::{HashMap, HashSet}, fs, path::Path};
 
 /// How much less likely the second way of writing a word is.

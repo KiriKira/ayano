@@ -1,4 +1,4 @@
-use typemore_core::{japan::{build::{emit, Entry}, canon, romaji}, zh::syllable, zhdict::ZhDict};
+use ayano::{japan::{build::{emit, Entry}, canon, romaji}, zh::syllable, zhdict::ZhDict};
 use std::{collections::HashMap, fs, path::Path};
 
 /// A Chinese word this common keeps its place when a Japanese one is spelled the same: 出口 and 中古 are both chuko(u).

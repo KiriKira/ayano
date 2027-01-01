@@ -28,7 +28,7 @@ mod tests {
     use super::*;
     use crate::{pinyin::id, user::{User, NONE}};
     #[test] fn look_and_change() {
-        let dir = std::env::temp_dir().join(format!("typemore-learned-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+        let dir = std::env::temp_dir().join(format!("ayano-learned-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
         let k = |s: &str| s.split(' ').map(|s| id(s).unwrap()).collect::<Vec<_>>(); let mut u = User::default(); let mut a = NONE; for (key, t, n) in [("ni hao", "你好", 3), ("nin hao", "您好", 1), ("ni", "你", 5), ("hao de", "好的", 2)] { for _ in 0..n { a = u.observe(a, &k(key), t, 7, 1.0); } }
         let save = |u: &mut User, f: &str| { let mut b = u.image(42); User::seal(&mut b); store::replace(&dir.join(f), &b).unwrap(); }; save(&mut u, "zh.user");
         let mut e = User::default(); e.observe(NONE, &[104, 105], "Hi", NONE, 1.0); save(&mut e, "en.user");

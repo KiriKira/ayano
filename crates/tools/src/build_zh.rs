@@ -1,4 +1,4 @@
-use typemore_core::{pinyin, zhdict::{build::{emit, Lm, E}, BI_STEP}};
+use ayano::{pinyin, zhdict::{build::{emit, Lm, E}, BI_STEP}};
 use std::{collections::HashMap, fs, path::Path};
 
 const LM_VOCAB: usize = (1 << 20) - 2;

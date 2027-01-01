@@ -67,7 +67,7 @@ impl Container {
     fn parse(own: Arc<Backing>) -> io::Result<Self> {
         let b = own.bytes();
         let u = |i: usize| b.get(i * 4..i * 4 + 4).map(|x| u32::from_le_bytes(x.try_into().unwrap()));
-        if u(0) != Some(MAGIC) || u(1) != Some(VERSION) { return Err(bad("not a Typemore dictionary")); }
+        if u(0) != Some(MAGIC) || u(1) != Some(VERSION) { return Err(bad("not an Ayano dictionary")); }
         let n = u(2).ok_or_else(|| bad("truncated"))? as usize;
         if n > 256 { return Err(bad("corrupt header")); }
         let mut dir = Vec::with_capacity(n);

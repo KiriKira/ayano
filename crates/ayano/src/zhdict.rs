@@ -555,7 +555,7 @@ mod tests {
     use super::{build::{emit, Lm, E}, ZhDict}; use crate::bin::Container;
     /// Every word is found in the long row where it is without the table. Needs the dictionaries, see tests/session.rs.
     #[test] fn beginnings_of_a_text() {
-        let Some(d) = std::env::var_os("TYPEMORE_DICT") else { return }; let d = ZhDict::open(&std::path::Path::new(&d).join("zh.bin")).unwrap();
+        let Some(d) = std::env::var_os("AYANO_DICT") else { return }; let d = ZhDict::open(&std::path::Path::new(&d).join("zh.bin")).unwrap();
         let r = d.row_at(super::LM_BOS); assert!(r.to - r.from > super::LONG); for lm in 0..d.lm_word.len() as u32 { assert_eq!(d.find2(r.from, r.to, lm), d.follow(r).find(lm), "{lm}"); }
     }
     /// Learned words find theirs by its place as long as the number is the same.

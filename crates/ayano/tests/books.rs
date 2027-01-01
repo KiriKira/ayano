@@ -1,10 +1,10 @@
-//! Importing and exporting word lists. Needs the dictionaries: TYPEMORE_DICT=dir cargo test --release
+//! Importing and exporting word lists. Needs the dictionaries: AYANO_DICT=dir cargo test --release
 use std::path::{Path, PathBuf};
-use typemore_core::{bin::Container, book::{self, check, export, import, make, misread, shelf, shipped, take_queue, teach, Entry, Format, Kind, Known, Refused}, session::{Lang, Session}};
+use ayano::{bin::Container, book::{self, check, export, import, make, misread, shelf, shipped, take_queue, teach, Entry, Format, Kind, Known, Refused}, session::{Lang, Session}};
 
-fn dicts() -> Option<PathBuf> { std::env::var("TYPEMORE_DICT").ok().map(PathBuf::from) }
+fn dicts() -> Option<PathBuf> { std::env::var("AYANO_DICT").ok().map(PathBuf::from) }
 struct Tmp(PathBuf);
-impl Tmp { fn new(n: &str) -> Self { let p = std::env::temp_dir().join(format!("typemore-{n}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&p); std::fs::create_dir_all(&p).unwrap(); Tmp(p) } }
+impl Tmp { fn new(n: &str) -> Self { let p = std::env::temp_dir().join(format!("ayano-{n}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&p); std::fs::create_dir_all(&p).unwrap(); Tmp(p) } }
 impl Drop for Tmp { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
 fn session(dir: &Path, d: &Path) -> Session { let mut s = Session::new(dir); s.add_pack(Container::open(&d.join("moe.bin")).unwrap()); for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } s }
 fn cands(s: &mut Session, l: Lang, t: &str) -> Vec<String> { s.set_lang(l); for c in t.chars() { assert!(s.key(c, &[]), "{c}"); } let v = (0..s.count().min(30)).map(|i| s.text(i).unwrap()).collect(); s.reset(); v }
@@ -103,7 +103,7 @@ fn samples() -> Vec<(&'static str, &'static str, Vec<u8>, Vec<(Kind, &'static st
 #[test] fn damaged_files() {
     let t = Tmp::new("damaged"); let k = dicts().map(|d| Known::open(&d)).unwrap_or_default(); let mut x = 0x9E37_79B9_7F4A_7C15u64; let mut rnd = move |n: usize| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x % n.max(1) as u64) as usize };
     let mut all: Vec<Vec<u8>> = samples().into_iter().map(|s| s.2).collect(); let own = import(&t.0, &k, &all[0], "a").unwrap(); all.push(export(&t.0, &own.id, Format::Gboard).unwrap().0); all.push("# Typemore Japanese 1\n# title: x\nサカナクション|魚\t鱼韵(yu yun)|~名取\tsakanaction|~natori|!abc\nなとり\t名取凛\t\nOddRe:\t\t\n".into()); all.push("# Typemore words 1\njp\t鱼韵(yu yun)|~名取(ming qu)/~sakana\tサカナ|魚\t1\nzh\tni hao\t你好\t3\n".into());
-    for b in &all { for i in 0..std::env::var("TYPEMORE_FUZZ").map_or(60, |n| n.parse().unwrap()) { let mut b = b.clone(); if i % 3 == 0 { b.truncate(rnd(b.len())); } for _ in 0..rnd(6) { if !b.is_empty() { let at = if rnd(2) == 0 { rnd(b.len()) } else { b.len() - 1 - rnd(b.len().min(200)) }; b[at] = [0, 0xFF, rnd(256) as u8][rnd(3)]; } } let _ = import(&t.0, &k, &b, "x"); } }
+    for b in &all { for i in 0..std::env::var("AYANO_FUZZ").map_or(60, |n| n.parse().unwrap()) { let mut b = b.clone(); if i % 3 == 0 { b.truncate(rnd(b.len())); } for _ in 0..rnd(6) { if !b.is_empty() { let at = if rnd(2) == 0 { rnd(b.len()) } else { b.len() - 1 - rnd(b.len().min(200)) }; b[at] = [0, 0xFF, rnd(256) as u8][rnd(3)]; } } let _ = import(&t.0, &k, &b, "x"); } }
     if let Some(z) = &k.zh { book::index::chinese(&t.0, z); } if let Some(j) = &k.ja { book::index::japanese(&t.0, j); } book::index::Letters::load(&t.0); if let Some(j) = book::index::japan(&t.0) { for k in ["natori", "sakanaction", "a"] { j.latin(k).chain(j.begins(k, 9).into_iter().map(|e| (e, true))).for_each(|e| assert!(j.forms(e.0).count() > 0)); } }
 }
 

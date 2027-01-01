@@ -1,5 +1,5 @@
-//! Traditional Chinese next to the simplified one. Needs the dictionaries: TYPEMORE_DICT=dir cargo test --release
-use typemore_core::{bin::Container, book::{self, import, Known}, pinyin::Scheme, session::{Lang, Session}};
+//! Traditional Chinese next to the simplified one. Needs the dictionaries: AYANO_DICT=dir cargo test --release
+use ayano::{bin::Container, book::{self, import, Known}, pinyin::Scheme, session::{Lang, Session}};
 use std::path::{Path, PathBuf};
 
 fn load(dir: &Path, d: &Path) -> Session {
@@ -7,8 +7,8 @@ fn load(dir: &Path, d: &Path) -> Session {
     for (l, f) in [(Lang::Hant, "hant.bin"), (Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } s
 }
 struct Dir(PathBuf); impl Drop for Dir { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
-fn dir(name: &str) -> Option<(PathBuf, Dir)> { let d = PathBuf::from(std::env::var_os("TYPEMORE_DICT")?); let u = std::env::temp_dir().join(format!("typemore-hant-{}-{name}", std::process::id())); let _ = std::fs::remove_dir_all(&u); std::fs::create_dir_all(&u).unwrap(); Some((d, Dir(u))) }
-macro_rules! need { ($n:expr) => { match dir($n) { Some(x) => x, None => { eprintln!("TYPEMORE_DICT not set, skipped"); return } } } }
+fn dir(name: &str) -> Option<(PathBuf, Dir)> { let d = PathBuf::from(std::env::var_os("AYANO_DICT")?); let u = std::env::temp_dir().join(format!("ayano-hant-{}-{name}", std::process::id())); let _ = std::fs::remove_dir_all(&u); std::fs::create_dir_all(&u).unwrap(); Some((d, Dir(u))) }
+macro_rules! need { ($n:expr) => { match dir($n) { Some(x) => x, None => { eprintln!("AYANO_DICT not set, skipped"); return } } } }
 fn top(s: &Session) -> Vec<String> { (0..12).filter_map(|i| s.text(i)).collect() }
 fn ty(s: &mut Session, l: Lang, t: &str) -> Vec<String> { if s.lang() != l { s.set_lang(l); } s.reset(); for c in t.chars() { assert!(s.key(c, &[]), "{c}"); } top(s) }
 fn at(v: &[String], w: &str) -> usize { v.iter().position(|x| x == w).unwrap_or_else(|| panic!("{w} not in {v:?}")) }
@@ -103,7 +103,7 @@ fn shown(s: &mut Session) -> (Vec<String>, String) { let mut b = vec![0u16; 8192
 }
 /// A finger that landed next to the key.
 #[test] fn slips_in_zhuyin() {
-    let (d, u) = need!("near"); let mut s = load(&u.0, &d); s.configure(Scheme::Full, Scheme::Zhuyin, 0, true); s.set_lang(Lang::Hant); let b = |c| typemore_core::zhuyin::byte(c).unwrap();
+    let (d, u) = need!("near"); let mut s = load(&u.0, &d); s.configure(Scheme::Full, Scheme::Zhuyin, 0, true); s.set_lang(Lang::Hant); let b = |c| ayano::zhuyin::byte(c).unwrap();
     for (c, near) in [('ㄖ', None), ('ㄨ', None), ('ㄢ', None), ('ㄊ', None), ('ㄛ', Some('ㄧ'))] { s.key(c, &near.map(|n| (b(n), 1.0)).into_iter().collect::<Vec<_>>()); } assert_eq!(top(&s)[0], "軟體", "{:?}", top(&s)); s.key('ˇ', &[]); assert_eq!(top(&s)[0], "軟體", "{:?}", top(&s));
 }
 /// Everything on offer after typing `t`.
@@ -112,16 +112,16 @@ fn all(s: &mut Session, l: Lang, t: &str) -> Vec<String> { ty(s, l, t); (0..s.co
 fn tail(v: &[String], simplified: impl Fn(&str) -> bool) -> usize { let n = v.iter().rev().take_while(|x| simplified(x)).count(); assert!(!v[..v.len() - n].iter().any(|x| simplified(x)), "{v:?}"); v.len() - n }
 /// Simplified ways of writing that the sources of the dictionary had come after everything else, and are not put together from its characters.
 #[test] fn simplified_comes_last() {
-    let (d, u) = need!("never"); let mut s = load(&u.0, &d); let list = include_str!("../../../../data/curated/hant_simplified.tsv"); let dict = s.chinese_of(Lang::Hant).unwrap().dict().clone();
+    let (d, u) = need!("never"); let mut s = load(&u.0, &d); let list = include_str!("../../../data/curated/hant_simplified.tsv"); let dict = s.chinese_of(Lang::Hant).unwrap().dict().clone();
     let pairs: Vec<(&str, &str)> = list.lines().filter(|l| !l.starts_with(['#', '~'])).filter_map(|l| { let mut f = l.split('\t'); Some((f.next()?, f.next().filter(|x| !x.is_ascii())?)) }).collect(); assert!(pairs.len() > 300);
     let (chars, words): (Vec<_>, Vec<_>) = pairs.into_iter().partition(|p| p.0.chars().count() == 1); let chars: String = chars.iter().map(|p| p.0).filter(|c| !list.lines().any(|l| l == *c)).collect();
-    let double = typemore_core::pinyin::Pinyin::new(Scheme::Flypy, 0);
+    let double = ayano::pinyin::Pinyin::new(Scheme::Flypy, 0);
     let mut missing = vec![];
     for (n, scheme) in [Scheme::Full, Scheme::T9, Scheme::Flypy].into_iter().enumerate() {
         for z in s.chinese() { z.configure(scheme, 0, true); z.japanese = 2; }
         for (wrong, right) in &words {
             let Some(w) = dict.word_for(&right.encode_utf16().collect::<Vec<_>>()) else { panic!("{right} is not in the dictionary") }; let key = dict.key_of(w);
-            let t: String = key.iter().map(|&k| { let y = typemore_core::pinyin::SYL[k as usize]; match n { 0 => y.to_string(), 1 => y.bytes().map(|c| b"22233344455566677778889999"[(c - b'a') as usize] as char).collect(), _ => double.double_keys(y).unwrap().iter().map(|&b| b as char).collect() } }).collect();
+            let t: String = key.iter().map(|&k| { let y = ayano::pinyin::SYL[k as usize]; match n { 0 => y.to_string(), 1 => y.bytes().map(|c| b"22233344455566677778889999"[(c - b'a') as usize] as char).collect(), _ => double.double_keys(y).unwrap().iter().map(|&b| b as char).collect() } }).collect();
             let v = all(&mut s, Lang::Hant, &t); let from = tail(&v, |x| words.iter().any(|w| w.0 == x) || x.chars().any(|c| chars.contains(c))); if n == 0 { assert!(at(&v, right) < from, "{t}: {v:?}"); if !v[from..].iter().any(|x| x == wrong) { missing.push(*wrong); } }
         }
     }
@@ -136,7 +136,7 @@ fn tail(v: &[String], simplified: impl Fn(&str) -> bool) -> usize { let n = v.it
     for (t, w) in [("cong", "从"), ("zhizao", "制造"), ("shuang", "双")] { for _ in 0..5 { let v = all(&mut s, Lang::Hant, t); let i = at(&v, w); assert!(i + 1 == v.len() && i > 20, "{t}: {i} of {v:?}"); s.select(i); assert_eq!(shown(&mut s).1, w); assert!((0..s.count()).filter_map(|i| s.text(i)).all(|x| !simple(&x))); s.reset(); } }
     // Written both ways there: the usual one first, also in a sentence. Or other words altogether.
     for l in list.lines().filter_map(|l| l.strip_prefix('~')) { let mut f = l.split('\t'); let (second, first) = (f.next().unwrap(), f.next().unwrap()); let find = |t: &str| dict.word_for(&t.encode_utf16().collect::<Vec<_>>()).unwrap_or_else(|| panic!("{t}")); let (a, b) = (find(first), find(second));
-        assert!(dict.cost(a) < dict.cost(b) && dict.lm_of(a).0 == dict.lm_of(b).0); let t: String = dict.key_of(b).iter().map(|&k| typemore_core::pinyin::SYL[k as usize]).collect(); let v = all(&mut s, Lang::Hant, &t); assert!(at(&v, first) < at(&v, second), "{t}: {v:?}"); }
+        assert!(dict.cost(a) < dict.cost(b) && dict.lm_of(a).0 == dict.lm_of(b).0); let t: String = dict.key_of(b).iter().map(|&k| ayano::pinyin::SYL[k as usize]).collect(); let v = all(&mut s, Lang::Hant, &t); assert!(at(&v, first) < at(&v, second), "{t}: {v:?}"); }
     for (t, w) in [("shoubiao", "手錶"), ("woxiangmaishoubiao", "我想買手錶"), ("zhongbiao", "鐘錶"), ("mabiao", "碼表")] { let v = ty(&mut s, Lang::Hant, t); assert!(at(&v, w) < 2, "{t}: {v:?}"); }
     for (t, w) in [("zizhi", "自制"), ("zizhi", "自製"), ("houzuo", "后座"), ("zhengren", "征人"), ("xiaojie", "小杰")] { assert!(all(&mut s, Lang::Hant, t).contains(&w.into()), "{t}"); }
     assert_eq!(ty(&mut s, Lang::Zh, "miaobiao")[0], "秒表"); assert_eq!(ty(&mut s, Lang::Zh, "zhizao")[0], "制造");
@@ -158,6 +158,6 @@ fn tail(v: &[String], simplified: impl Fn(&str) -> bool) -> usize { let n = v.it
     import(&u.0, &k, "# Gboard Dictionary version:1\n# Gboard Dictionary format:shortcut\tword\tlanguage_tag\nxqdz\t东京都台东区\tzh-CN\nxqdy\t臺北市信義區\tzh-TW\nxqdj\t東京都台東区のとこ\tzh-CN\n".as_bytes(), "dictionary.txt").unwrap();
     let mut s = load(&u.0, &d); for (t, w, hant) in [("xqdz", "东京都台东区", false), ("xqdy", "臺北市信義區", true), ("xqdj", "東京都台東区のとこ", true)] { assert_eq!(all(&mut s, Lang::Hant, t).contains(&w.into()), hant, "{t}"); assert!(all(&mut s, Lang::Zh, t).contains(&w.into()), "{t}"); }
     // 秒表 was put together from its characters once, and 霧灘琪露 is a word of somebody's own.
-    let id = |t: &str| t.split(' ').map(|y| typemore_core::pinyin::id(y).unwrap()).collect::<Vec<_>>(); let z = s.chinese().find(|z| z.dict().is_hant()).unwrap(); z.user.merge([("miao biao", "秒表"), ("wu tan qi lu", "霧灘琪露")].map(|(k, t)| (id(k), t.to_string(), typemore_core::user::NONE, 9.0)).into()); s.save().unwrap(); drop(s);
+    let id = |t: &str| t.split(' ').map(|y| ayano::pinyin::id(y).unwrap()).collect::<Vec<_>>(); let z = s.chinese().find(|z| z.dict().is_hant()).unwrap(); z.user.merge([("miao biao", "秒表"), ("wu tan qi lu", "霧灘琪露")].map(|(k, t)| (id(k), t.to_string(), ayano::user::NONE, 9.0)).into()); s.save().unwrap(); drop(s);
     let mut s = load(&u.0, &d); let v = all(&mut s, Lang::Hant, "miaobiao"); assert_eq!(at(&v, "秒表") + 1, v.len()); assert_eq!(ty(&mut s, Lang::Hant, "wutanqilu")[0], "霧灘琪露");
 }

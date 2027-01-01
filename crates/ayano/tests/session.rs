@@ -1,11 +1,11 @@
-//! End-to-end checks against the real dictionaries. Set TYPEMORE_DICT to the directory with zh/en/ja.bin.
-use typemore_core::{bin::Container, pinyin::{fuzzy, Scheme}, session::{Lang, Session}};
+//! End-to-end checks against the real dictionaries. Set AYANO_DICT to the directory with zh/en/ja.bin.
+use ayano::{bin::Container, pinyin::{fuzzy, Scheme}, session::{Lang, Session}};
 use std::path::{Path, PathBuf};
 
-fn dict() -> Option<PathBuf> { std::env::var_os("TYPEMORE_DICT").map(PathBuf::from) }
+fn dict() -> Option<PathBuf> { std::env::var_os("AYANO_DICT").map(PathBuf::from) }
 fn load(s: &mut Session, d: &Path) { if let Ok(p) = Container::open(&d.join("moe.bin")) { s.add_pack(p); } if let Ok(p) = Container::open(&d.join("jp.bin")) { s.add_japan(p).unwrap(); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } }
 fn open(name: &str) -> Option<(Session, PathBuf)> {
-    let d = dict()?; let u = std::env::temp_dir().join(format!("typemore-{}-{name}", std::process::id())); std::fs::create_dir_all(&u).unwrap();
+    let d = dict()?; let u = std::env::temp_dir().join(format!("ayano-{}-{name}", std::process::id())); std::fs::create_dir_all(&u).unwrap();
     let mut s = Session::new(&u); load(&mut s, &d); Some((s, u))
 }
 fn ty(s: &mut Session, t: &str) { for c in t.chars() { assert!(s.key(c, &[]), "{c}"); } }
@@ -13,7 +13,7 @@ fn fresh(s: &mut Session, t: &str) { s.reset(); ty(s, t); }
 fn top(s: &Session, n: usize) -> Vec<String> { (0..n).filter_map(|i| s.text(i)).collect() }
 fn pick(s: &mut Session, t: &str) { let i = (0..s.count()).find(|&i| s.text(i).as_deref() == Some(t)).unwrap_or_else(|| panic!("{t} not offered: {:?}", top(s, 20))); s.select(i); }
 fn committed(s: &mut Session) -> String { let mut b = vec![0u16; 8192]; s.write(0, 0, &mut b); String::from_utf16_lossy(&b[3..3 + b[2] as usize]) }
-macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { eprintln!("TYPEMORE_DICT not set, skipped"); return } } } }
+macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { eprintln!("AYANO_DICT not set, skipped"); return } } } }
 
 #[test] fn lexicons_present() {
     let (mut s, _u) = need!("lex");
@@ -148,7 +148,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 }
 /// Straight strokes through the key centres: words chain, alternatives work, backspace takes one syllable after the other.
 #[test] fn glide() {
-    use typemore_core::glide::qwerty; let (mut s, _u) = need!("glide");
+    use ayano::glide::qwerty; let (mut s, _u) = need!("glide");
     let path = |w: &str| { let k = qwerty(); let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
     // The same stroke is sent repeatedly while the finger moves; only the last state counts.
     let p = path("mingtian"); s.glide(&p[..p.len() / 2], false); s.glide(&p, false); s.end_glide(); assert_eq!(s.text(0).unwrap(), "明天");
@@ -160,7 +160,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 }
 /// What came of strokes is deleted by the syllable, what was typed by the letter, whatever happened in between.
 #[test] fn backspace_after_strokes() {
-    let (mut s, _u) = need!("strokes"); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|b| k[(b - b'a') as usize]).collect::<Vec<_>>();
+    let (mut s, _u) = need!("strokes"); let k = ayano::glide::qwerty(); let path = |w: &str| w.bytes().map(|b| k[(b - b'a') as usize]).collect::<Vec<_>>();
     fn slide(s: &mut Session, p: &[(f32, f32)]) { assert!(s.glide(p, false)); s.end_glide(); }
     fn back(s: &mut Session, want: &[&str]) { for w in want { assert!(s.backspace()); assert_eq!(s.preedit(), *w); } }
     // One stroke, and the same candidates as if only that much had been typed.
@@ -180,7 +180,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 }
 /// Nobody goes all the way to a key before turning around: the corners of these strokes are cut by a third of a key.
 #[test] fn glide_in_a_hurry() {
-    let (mut s, _u) = need!("hurry"); let k = typemore_core::glide::qwerty();
+    let (mut s, _u) = need!("hurry"); let k = ayano::glide::qwerty();
     let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = c.clone();
         let to = |a: (f32, f32), b: (f32, f32)| { let l = (b.0 - a.0).hypot(b.1 - a.1); ((b.0 - a.0) / l, (b.1 - a.1) / l) };
         for i in 1..c.len() - 1 { let (a, b) = (to(c[i], c[i - 1]), to(c[i], c[i + 1])); p[i] = (c[i].0 + (a.0 + b.0) * 0.17, c[i].1 + (a.1 + b.1) * 0.17); }
@@ -192,7 +192,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 
 /// chong and cong are the same stroke. Which one it was, what comes after it tells, whether that is drawn or typed.
 #[test] fn later_strokes_explain_earlier_ones() {
-    let (mut s, _u) = need!("explain"); let k = typemore_core::glide::qwerty();
+    let (mut s, _u) = need!("explain"); let k = ayano::glide::qwerty();
     let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
     fn slide(s: &mut Session, p: &[(f32, f32)]) { assert!(s.glide(p, false)); s.end_glide(); }
     for (v, t) in [(vec!["cong", "lang"], "冲浪"), (vec!["cong", "dian"], "充电"), (vec!["cong", "lai"], "从来"), (vec!["cong", "xin", "kai", "shi"], "重新开始")] { s.reset(); for w in v { slide(&mut s, &path(w)); } assert_eq!(s.text(0).unwrap(), t); }
@@ -206,7 +206,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 }
 /// A hand that always lands low and to the right is met there after a few words, and none of it is learned from what was not chosen.
 #[test] fn learns_how_somebody_slides() {
-    use typemore_core::glide::{qwerty, trace, Habit}; let (mut s, _u) = need!("slides"); let k = qwerty(); let (dx, dy) = (0.3, 0.2);
+    use ayano::glide::{qwerty, trace, Habit}; let (mut s, _u) = need!("slides"); let k = qwerty(); let (dx, dy) = (0.3, 0.2);
     let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).map(|p| (p.0 + dx, p.1 + dy)).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
     s.set_learning(false); s.glide(&path("women"), false); s.end_glide(); s.backspace(); s.reset(); s.key('a', &[]); s.select(0); assert!(s.traced.0.is_empty());
     for w in ["women", "mingtian", "xianzai", "zhongguo", "pengyou", "gongzuo", "women", "mingtian", "xianzai", "pengyou"] { s.reset(); let shown = s.glide(&path(w), false); s.end_glide(); assert!(shown); if s.preedit().replace('\'', "") == w { s.select(0); } let t = std::mem::take(&mut s.traced); s.habit.learn(&t); }
@@ -220,7 +220,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 }
 /// One hand goes far past the last letter when it slides right and stops short when it slides left. The other hand is taken to do the same the other way round until it has shown what it does.
 #[test] fn hands_learn_from_each_other() {
-    use typemore_core::glide::{qwerty, trace, From, Habit, Manner}; let k = qwerty(); let m = Manner::default(); let twin = |b: u8| b"lcbjihgfedsazxwqpukyrvontm"[(b - b'a') as usize]; let words = ["women", "mingtian", "xianzai", "zhongguo", "pengyou", "gongzuo", "shijie", "keyi", "zenme", "dajia"];
+    use ayano::glide::{qwerty, trace, From, Habit, Manner}; let k = qwerty(); let m = Manner::default(); let twin = |b: u8| b"lcbjihgfedsazxwqpukyrvontm"[(b - b'a') as usize]; let words = ["women", "mingtian", "xianzai", "zhongguo", "pengyou", "gongzuo", "shijie", "keyi", "zenme", "dajia"];
     let draw = |w: &[u8], way: f32| { let mut c: Vec<(f32, f32)> = w.iter().map(|b| k[(b - b'a') as usize]).collect(); let n = c.len(); let v = (c[n - 1].0 - c[n - 2].0, c[n - 1].1 - c[n - 2].1); let l = v.0.hypot(v.1 * 1.3); let far = if v.0 * way > 0.0 { 0.45 } else { -0.1 }; c[n - 1].0 += v.0 / l * far; c[n - 1].1 += v.1 / l * far;
         let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t + 0.1 * way, x[0].1 + (x[1].1 - x[0].1) * t + 0.15)); } } p.push((c[n - 1].0 + 0.1 * way, c[n - 1].1 + 0.15)); p };
     let hand = |way: f32| { let mut h = Habit::default(); for _ in 0..4 { for w in words { let w: Vec<u8> = w.bytes().map(|b| if way > 0.0 { b } else { twin(b) }).collect(); let a = h.applied(&k); let t = trace(&draw(&w, way), &[], &w, &a, &k, 0.0, &m); h.learn(&t); } } h };
@@ -234,7 +234,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 /// The same line is zou or zhou (from z to o it passes over h). How long it took tells, for hands of any speed once they are known.
 /// ti and tui are the same line too, but 题 is so much likelier than 腿 on its own that the time of a fast hand is not enough.
 #[test] fn letters_on_the_way_take_time() {
-    use typemore_core::glide::{qwerty, Habit, Manner}; let (mut s, _u) = need!("pace"); let k = qwerty(); s.set_learning(false);
+    use ayano::glide::{qwerty, Habit, Manner}; let (mut s, _u) = need!("pace"); let k = qwerty(); s.set_learning(false);
     // Straight from letter to letter at an even speed, each way taking what it takes with so many ms for a letter.
     let draw = |w: &str, unit: f32| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let (mut p, mut t, mut at) = (vec![], vec![], 0.0); for x in c.windows(2) { let long = (x[1].0 - x[0].0).hypot((x[1].1 - x[0].1) * 1.3); let ms = unit * (1.0 + 0.19 * long); for i in 0..10 { let i = i as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * i, x[0].1 + (x[1].1 - x[0].1) * i)); t.push(at + ms * i); } at += ms; } p.push(*c.last().unwrap()); t.push(at); (p, t) };
     for unit in [60.0, 130.0, 280.0] {
@@ -248,19 +248,19 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 
 /// Words from the pack behave like any other: found, committed, learned, and still known after a restart.
 #[test] fn pack_words() {
-    let (Some(d), dir) = (dict(), std::env::temp_dir().join(format!("typemore-pack-{}", std::process::id()))) else { return }; let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
-    use typemore_core::zhdict::{ZhDict, PACK}; let zd = ZhDict::open(&d.join("zh.bin")).unwrap(); assert!(zd.has_pack());
+    let (Some(d), dir) = (dict(), std::env::temp_dir().join(format!("ayano-pack-{}", std::process::id()))) else { return }; let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+    use ayano::zhdict::{ZhDict, PACK}; let zd = ZhDict::open(&d.join("zh.bin")).unwrap(); assert!(zd.has_pack());
     // The cheapest three-syllable words only the pack has.
     let mut v: Vec<(f32, u32)> = vec![]; let mut st = vec![(PACK, 0)]; while let Some((n, k)) = st.pop() { if k == 3 { v.extend(zd.node_words(n).map(|w| (zd.cost(w), w))); } else { st.extend(zd.children(n).map(|c| (c, k + 1))); } }
     v.sort_by(|a, b| a.0.total_cmp(&b.0)); assert!(v.len() > 1000);
     let text = |w| { let mut t = String::new(); zd.push_text(w, &mut t); t };
     let mut s = Session::new(&dir); load(&mut s, &d); s.set_lang(Lang::Zh); let mut seen = 0;
     for &(_, w) in v.iter().take(40) {
-        let t = text(w); let key = zd.key_of(w); assert_eq!(zd.find(&key, &t), Some(w)); let py: String = key.iter().map(|&k| typemore_core::pinyin::SYL[k as usize]).collect::<Vec<_>>().join("'");
+        let t = text(w); let key = zd.key_of(w); assert_eq!(zd.find(&key, &t), Some(w)); let py: String = key.iter().map(|&k| ayano::pinyin::SYL[k as usize]).collect::<Vec<_>>().join("'");
         for c in py.chars() { s.key(c, &[]); } let c = top(&s, 40); if let Some(i) = c.iter().position(|x| *x == t) { seen += 1; s.select(i); assert!(!s.is_composing()); } else { s.reset(); }
     }
     assert!(seen >= 36, "{seen} of 40 offered");
-    let t = text(v[0].1); let py: String = zd.key_of(v[0].1).iter().map(|&k| typemore_core::pinyin::SYL[k as usize]).collect::<Vec<_>>().join("'");
+    let t = text(v[0].1); let py: String = zd.key_of(v[0].1).iter().map(|&k| ayano::pinyin::SYL[k as usize]).collect::<Vec<_>>().join("'");
     for _ in 0..3 { for c in py.chars() { s.key(c, &[]); } let i = top(&s, 40).iter().position(|x| *x == t).unwrap(); s.select(i); }
     s.save().unwrap(); let mut s = Session::new(&dir); load(&mut s, &d); s.set_lang(Lang::Zh); for c in py.chars() { s.key(c, &[]); } assert_eq!(top(&s, 40)[0], t, "learned words come first after a restart");
 }
@@ -350,7 +350,7 @@ fn tell(s: &mut Session, t: &str) { let (told, next) = syllables(s); let i = nex
 #[test] fn doubts_nothing_that_was_told() {
     let (mut s, _u) = need!("nodoubt"); s.zh.as_mut().unwrap().japanese = 0; let all = fuzzy::ZH | fuzzy::CH | fuzzy::SH | fuzzy::NL | fuzzy::FH | fuzzy::RL | fuzzy::ANG | fuzzy::ENG | fuzzy::ING;
     // Which characters may stand at the beginning, going by the dictionary. Words it spells in a way of their own are fine, like those with 笹 as shi.
-    let wrong = |s: &Session, told: &[String]| -> Vec<String> { let z = s.zh.as_ref().unwrap(); let d = z.dict(); let ids: Vec<u16> = z.told().iter().map(|x| x.0).collect(); (0..s.count()).map(|i| s.text(i).unwrap()).filter(|t| t.chars().zip(told).any(|(c, r)| ('\u{4e00}'..='\u{9fff}').contains(&c) && { let v = d.readings(c as u16); !v.is_empty() && !v.iter().any(|&x| typemore_core::zh::syllable(x) == r) })).filter(|t| !t.starts_with('笹') && d.find(&ids, t).is_none()).collect() };
+    let wrong = |s: &Session, told: &[String]| -> Vec<String> { let z = s.zh.as_ref().unwrap(); let d = z.dict(); let ids: Vec<u16> = z.told().iter().map(|x| x.0).collect(); (0..s.count()).map(|i| s.text(i).unwrap()).filter(|t| t.chars().zip(told).any(|(c, r)| ('\u{4e00}'..='\u{9fff}').contains(&c) && { let v = d.readings(c as u16); !v.is_empty() && !v.iter().any(|&x| ayano::zh::syllable(x) == r) })).filter(|t| !t.starts_with('笹') && d.find(&ids, t).is_none()).collect() };
     let mut n = 0;
     for (sc, keys) in [(Scheme::Flypy, ["ufme", "sigeui", "lhnmde", "wfti", "jqui"]), (Scheme::Zrm, ["ufme", "sigeui", "lhnmde", "wfti", "jqui"]), (Scheme::Mspy, ["ufme", "sigeui", "lhnmde", "wfti", "jqui"]), (Scheme::Sogou, ["ufme", "sigeui", "lhnmde", "wfti", "jqui"]), (Scheme::Full, ["shenme", "sigeshi", "langnide", "wenti", "jiushi"])] {
         s.zh.as_mut().unwrap().configure(sc, all, true);
@@ -433,7 +433,7 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     s.configure(Scheme::Zhuyin, Scheme::Zhuyin, 0, true); fresh(&mut s, "ㄐㄧㄣㄊㄧㄢㄨㄣˇㄕㄤˋ"); let v = pieces(&s); assert_eq!(v.len(), 4, "{v:?}"); s.point(2); ty(&mut s, "ㄨㄢˇ"); assert_eq!(s.text(0).unwrap(), "今天晚上"); s.point(2); ty(&mut s, "ˋ"); assert_eq!(s.text(0).unwrap(), "今天晚上");
 }
 #[test] fn a_stroke_in_the_middle() {
-    let (mut s, _u) = need!("middle3"); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|c| k[(c - b'a') as usize]).collect::<Vec<_>>();
+    let (mut s, _u) = need!("middle3"); let k = ayano::glide::qwerty(); let path = |w: &str| w.bytes().map(|c| k[(c - b'a') as usize]).collect::<Vec<_>>();
     fresh(&mut s, "womenmingtianqu"); s.point(2); for n in 1..=3 { s.glide(&path("jin")[..n], false); } s.end_glide(); assert_eq!(s.text(0).unwrap(), "我们今天去"); assert_eq!(place(&s), Some((3, false)));
     s.glide(&path("nian"), false); s.end_glide(); assert_eq!(s.preedit(), "wo'men'jin'nian'tian'qu"); for _ in 0..4 { s.backspace(); } assert_eq!(s.preedit(), "wo'men'jin'tian'qu");
 }
@@ -449,7 +449,7 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
 }
 /// Half of what was slid is kept: strokes within it are known to be right, one it ends in the middle of is not, and the others go on.
 #[test] fn keeping_strokes() {
-    let (mut s, _u) = need!("keep_strokes"); s.set_predict(false); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|b| k[(b - b'a') as usize]).collect::<Vec<_>>();
+    let (mut s, _u) = need!("keep_strokes"); s.set_predict(false); let k = ayano::glide::qwerty(); let path = |w: &str| w.bytes().map(|b| k[(b - b'a') as usize]).collect::<Vec<_>>();
     for (n, left, seen) in [(2, "我们ming'tian", 13), (3, "我们明tian", 5)] {
         s.reset(); for w in ["women", "mingtian"] { assert!(s.glide(&path(w), false)); s.end_glide(); } assert_eq!(s.text(0).unwrap(), "我们明天");
         assert!(s.keep(0, n)); assert_eq!(s.preedit(), left); assert!(s.traced.0.is_empty(), "nothing is written yet"); s.select(0); assert_eq!(committed(&mut s), "我们明天"); assert_eq!(std::mem::take(&mut s.traced).0.len(), seen);
@@ -458,7 +458,7 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
 }
 /// A word with fewer characters than syllables, as lists that people make have them, is one piece, and counts as one when the first half is kept.
 #[test] fn keeping_words_shorter_than_their_reading() {
-    let (mut s, _u) = need!("keep_short"); s.set_predict(false); let id = |t: &str| typemore_core::pinyin::id(t).unwrap(); let none = typemore_core::user::NONE;
+    let (mut s, _u) = need!("keep_short"); s.set_predict(false); let id = |t: &str| ayano::pinyin::id(t).unwrap(); let none = ayano::user::NONE;
     for _ in 0..30 { s.zh.as_mut().unwrap().user.observe(none, &[id("qian"), id("wa")], "瓩", none, 1.0); s.zh.as_mut().unwrap().user.observe(none, &[id("ying"), id("li"), id("mi")], "吋寸", none, 1.0); }
     s.set_learning(false);
     for (keys, want, parts) in [("qianwajintianwanshang", "瓩今天晚上", vec!["瓩", "今", "天", "晚", "上"]), ("jintianqianwawanshang", "今天瓩晚上", vec!["今", "天", "瓩", "晚", "上"]), ("jintianyinglimiwanshang", "今天吋寸晚上", vec!["今", "天", "吋寸", "晚", "上"])] {
@@ -483,7 +483,7 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
 }
 /// Strokes that may be several words, one after the other and with letters in between: the columns of one reading are taken back for those of the next.
 #[test] fn strokes_and_letters_by_turns() {
-    use typemore_core::glide::qwerty; let (mut s, _u) = need!("turns"); let k = qwerty(); let words = ["jintian", "women", "chifan", "mingtian", "shanghai", "qu", "jian", "zenme", "haode"];
+    use ayano::glide::qwerty; let (mut s, _u) = need!("turns"); let k = qwerty(); let words = ["jintian", "women", "chifan", "mingtian", "shanghai", "qu", "jian", "zenme", "haode"];
     let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
     for a in words { for b in words { for typed in [0b0000, 0b0001, 0b0010, 0b0101] { s.reset(); for (i, w) in [a, b, "women", a, b].into_iter().enumerate() { if typed >> i & 1 == 1 { ty(&mut s, w); } else if s.unfinished().len() < 70 { s.glide(&path(w), false); s.end_glide(); } assert!(s.count() > 0, "{a} {b} {typed:b}"); } } } }
 }
@@ -501,7 +501,7 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     // What was settled is open again when it is pointed at.
     fresh(&mut s, &all); s.point(0); ty(&mut s, "ming"); s.select(0); assert!(!s.is_composing()); assert!(committed(&mut s).starts_with("明天天气很好"));
     // Strokes as well.
-    use typemore_core::glide::qwerty; let path = |w: &str| { let k = qwerty(); let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
+    use ayano::glide::qwerty; let path = |w: &str| { let k = qwerty(); let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
     s.reset(); for _ in 0..6 { for w in ["mingtian", "women", "shanghai"] { assert!(s.glide(&path(w), false)); s.end_glide(); } } while s.is_composing() { s.select(0); } assert_eq!(committed(&mut s), "明天我们上海".repeat(6));
 }
 /// One choice is enough for somebody who has written thousands of words, and it does not reach further than the word.
@@ -521,9 +521,9 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
 }
 /// Words with more or fewer characters than syllables are weighed within a sentence like any other word the user has taught us.
 #[test] fn odd_words_in_sentences() {
-    let Some(dir) = dict() else { eprintln!("TYPEMORE_DICT not set, skipped"); return }; let d = std::sync::Arc::new(typemore_core::zhdict::ZhDict::open(&dir.join("zh.bin")).unwrap());
-    let mut u = typemore_core::user::User::default(); u.lift([("ji xiang si", "𠮷祥寺"), ("ye lu", "ヨルシカ")].map(|(k, t)| (k.split(' ').map(|y| typemore_core::pinyin::id(y).unwrap()).collect(), t.to_string(), u32::MAX, 20.0)).to_vec());
-    let mut z = typemore_core::zh::Zh::new(d, u); z.learn = false; z.configure(Scheme::T9, 0, true);
+    let Some(dir) = dict() else { eprintln!("AYANO_DICT not set, skipped"); return }; let d = std::sync::Arc::new(ayano::zhdict::ZhDict::open(&dir.join("zh.bin")).unwrap());
+    let mut u = ayano::user::User::default(); u.lift([("ji xiang si", "𠮷祥寺"), ("ye lu", "ヨルシカ")].map(|(k, t)| (k.split(' ').map(|y| ayano::pinyin::id(y).unwrap()).collect(), t.to_string(), u32::MAX, 20.0)).to_vec());
+    let mut z = ayano::zh::Zh::new(d, u); z.learn = false; z.configure(Scheme::T9, 0, true);
     for (keys, want) in [("tazhuzaijixiangsifujin", "他住在𠮷祥寺附近"), ("tazhuzaiyelufujin", "他住在ヨルシカ附近")] {
         z.committed_other(); for c in keys.bytes() { z.push(b"22233344455566677778889999"[(c - b'a') as usize], &[]); }
         assert_eq!(z.text(0).as_deref(), Some(want));

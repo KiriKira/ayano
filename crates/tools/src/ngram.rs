@@ -3,7 +3,7 @@
 //! Every file of text gives NAME.uni, NAME.bi and NAME.tri in the folder of counts, and NAME.held: about one line in 3001, which is not
 //! counted and is there to make test sentences of (`data/scripts/held_eval.py`).
 use crate::lm::{Seg, Trie};
-use typemore_core::zhdict::ZhDict;
+use ayano::zhdict::ZhDict;
 use std::{collections::{HashMap, HashSet}, fs, io::Write, path::Path, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 
 /// Numbers of words: in front of the text and after punctuation, where it was cut off by a letter or a digit, and the first word.

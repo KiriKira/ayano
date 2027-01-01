@@ -1,4 +1,4 @@
-use typemore_core::{bin::{Mono, Writer}, en::STEP};
+use ayano::{bin::{Mono, Writer}, en::STEP};
 use std::{collections::HashMap, fs, path::Path};
 
 fn toks(l: &str, f: &mut impl FnMut(Option<&str>)) { f(None); for t in l.split(|c: char| !(c.is_ascii_alphabetic() || c == '\'')) { let t = t.trim_matches('\''); if t.is_empty() { continue; } f(Some(t)); } }

@@ -1,6 +1,6 @@
 //! The session, and what it takes to start over when it breaks. A mistake in the engine must not take the keyboard down:
 //! what was typed becomes text as it is, and a new session goes on from what was last saved.
-use typemore_core::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
+use ayano::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
 use std::{fs, io::Write, panic::{catch_unwind, AssertUnwindSafe}, path::{Path, PathBuf}, sync::Once};
 
 /// Where in the source it broke, one line each time, the newest last. Never what was typed.
@@ -49,12 +49,12 @@ mod tests {
     fn text(h: &mut Host) -> (bool, String) { let mut b = vec![0u16; 4096]; h.run(0, |s| s.write(0, 5, &mut b)); (b[0] & 1 != 0, String::from_utf16_lossy(&b[3..3 + b[2] as usize])) }
     fn first(h: &mut Host) -> String { h.run(None, |s| s.text(0)).unwrap_or_default() }
     #[test] fn goes_on_after_a_break() {
-        let dir = std::env::temp_dir().join(format!("typemore-host-{}", std::process::id())); let _ = fs::remove_dir_all(&dir); fs::create_dir_all(&dir).unwrap(); let mut h = Host::new(dir.clone(), std::ptr::null_mut(), 0);
+        let dir = std::env::temp_dir().join(format!("ayano-host-{}", std::process::id())); let _ = fs::remove_dir_all(&dir); fs::create_dir_all(&dir).unwrap(); let mut h = Host::new(dir.clone(), std::ptr::null_mut(), 0);
         // Without any dictionary keys are not taken, before and after.
         assert!(!h.run(true, |s| s.key('a', &[]))); h.run((), |_| panic!("我的密码")); assert!(!h.run(true, |s| s.key('a', &[])));
         let log = fs::read_to_string(dir.join(LOG)).unwrap(); assert!(log.contains("host.rs:") && !log.contains("密码"), "{log}");
         for _ in 0..400 { h.run((), |_| panic!()); } assert!(fs::metadata(dir.join(LOG)).unwrap().len() < 2 * LOG_MOST as u64);
-        let Some(d) = std::env::var_os("TYPEMORE_DICT").map(PathBuf::from) else { return };
+        let Some(d) = std::env::var_os("AYANO_DICT").map(PathBuf::from) else { return };
         for (l, n) in [(16, "moe"), (17, "jp"), (0, "zh"), (1, "en"), (2, "ja"), (3, "hant")] { assert!(h.load(l, d.join(format!("{n}.bin")))); } assert!(!h.load(0, d.join("none.bin")));
         h.configure(Config { scheme: 0, hant: 6, fuzzy: 0, flags: 1 | 2 | 4 | 8 | 16 | 32 | 1 << 6, tz: 540 }); h.set_lang(Lang::Zh); let ty = |h: &mut Host, t: &str| for c in t.chars() { assert!(h.run(true, |s| s.key(c, &[]))); };
         // What was learned and saved is still there, and so are the settings.

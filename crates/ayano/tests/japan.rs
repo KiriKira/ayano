@@ -1,13 +1,13 @@
-//! Japanese while typing Chinese. Needs the dictionaries: TYPEMORE_DICT=dir cargo test --release
-use typemore_core::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
+//! Japanese while typing Chinese. Needs the dictionaries: AYANO_DICT=dir cargo test --release
+use ayano::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
 use std::path::{Path, PathBuf};
 
 fn load(dir: &Path, d: &Path) -> Session {
     let mut s = Session::new(dir); s.add_pack(Container::open(&d.join("moe.bin")).unwrap()); s.add_japan(Container::open(&d.join("jp.bin")).unwrap()).unwrap();
     for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } s
 }
-fn open(name: &str) -> Option<(Session, PathBuf)> { let d = PathBuf::from(std::env::var_os("TYPEMORE_DICT")?); let u = std::env::temp_dir().join(format!("typemore-jp-{}-{name}", std::process::id())); let _ = std::fs::remove_dir_all(&u); std::fs::create_dir_all(&u).unwrap(); Some((load(&u, &d), u)) }
-macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { eprintln!("TYPEMORE_DICT not set, skipped"); return } } } }
+fn open(name: &str) -> Option<(Session, PathBuf)> { let d = PathBuf::from(std::env::var_os("AYANO_DICT")?); let u = std::env::temp_dir().join(format!("ayano-jp-{}-{name}", std::process::id())); let _ = std::fs::remove_dir_all(&u); std::fs::create_dir_all(&u).unwrap(); Some((load(&u, &d), u)) }
+macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { eprintln!("AYANO_DICT not set, skipped"); return } } } }
 fn ty(s: &mut Session, t: &str) -> Vec<String> { s.committed_other(); more(s, t) }
 fn more(s: &mut Session, t: &str) -> Vec<String> { for c in t.chars() { assert!(s.key(c, &[]), "{c}"); } top(s) }
 fn top(s: &Session) -> Vec<String> { (0..12).filter_map(|i| s.text(i)).collect() }
@@ -47,7 +47,7 @@ fn pick(s: &mut Session, t: &str) -> String { let i = at(&top(s), t); s.select(i
     // The Chinese although the Japanese stood in front: then it is wanted, also after a restart.
     ty(&mut s, "qianye"); assert_eq!(pick(&mut s, "千叶"), "千叶"); let v = ty(&mut s, "qianye"); assert!(at(&v, "千叶") < at(&v, "千葉"), "{v:?}");
     ty(&mut s, "tangjihede"); pick(&mut s, "ドン・キホーテ"); assert_eq!(ty(&mut s, "tangjihede")[0], "ドン・キホーテ");
-    s.save().unwrap(); let mut t = load(&u, &PathBuf::from(std::env::var_os("TYPEMORE_DICT").unwrap())); let v = ty(&mut t, "qianye"); assert!(at(&v, "千叶") < at(&v, "千葉"), "{v:?}"); assert_eq!(ty(&mut t, "tangjihede")[0], "ドン・キホーテ");
+    s.save().unwrap(); let mut t = load(&u, &PathBuf::from(std::env::var_os("AYANO_DICT").unwrap())); let v = ty(&mut t, "qianye"); assert!(at(&v, "千叶") < at(&v, "千葉"), "{v:?}"); assert_eq!(ty(&mut t, "tangjihede")[0], "ドン・キホーテ");
     ty(&mut t, "qianye"); pick(&mut t, "千葉"); assert_eq!(ty(&mut t, "qianye")[0], "千葉"); t.clear_learned(); assert_eq!(ty(&mut t, "tangjihede")[0], "ドンキ");
     // Nothing is learned where nothing may be.
     t.set_learning(false); ty(&mut t, "tangjihede"); pick(&mut t, "ドン・キホーテ"); assert_eq!(ty(&mut t, "tangjihede")[0], "ドンキ");
@@ -81,8 +81,8 @@ fn pick(s: &mut Session, t: &str) -> String { let i = at(&top(s), t); s.select(i
 }
 /// Words from a file lead to the Japanese like those that come with the app: by a Chinese name in every scheme, by Latin letters, in sentences.
 #[test] fn imported() {
-    use typemore_core::book::{self, export, import, shelf, Format, Kind, Known};
-    let (mut s, u) = need!("imported"); let d = PathBuf::from(std::env::var_os("TYPEMORE_DICT").unwrap()); let k = Known::open(&d);
+    use ayano::book::{self, export, import, shelf, Format, Kind, Known};
+    let (mut s, u) = need!("imported"); let d = PathBuf::from(std::env::var_os("AYANO_DICT").unwrap()); let k = Known::open(&d);
     assert!(!ty(&mut s, "yexinghun").contains(&"よるしかぜ".into())); assert!(!ty(&mut s, "sakanagumo").iter().any(|t| t.contains("雲") && t.contains("魚")));
     let file = "# Typemore Japanese 1\n# title: J-POP 测试\n# 说明\nよるしかぜ\t夜行魂|~晚上好|-普通|a不行\t\nなとりん|ナトリン\t名取凛(ming qu lin)\tnatorin\nOddRei:\t\t\n魚雲\t鱼韵云\tsakanagumo|~wo men\n出口屋\t\tchuko|!nihao\n10-FEETX\t\t\n";
     let r = import(&u, &k, file.as_bytes(), "x.txt").unwrap(); assert_eq!((r.format.as_str(), r.title.as_str(), r.jp, r.zh + r.ja + r.raw + r.learned, r.bad), ("日文写法词库", "J-POP 测试", 5, 0, 1), "{r:?}"); assert_eq!(shelf(&u)[0].jp, 5); s.books_changed();

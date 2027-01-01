@@ -323,13 +323,13 @@ mod tests {
         // The same again changes nothing, not even what can still be taken back.
         u.say(3); u.observe(NONE, &[4], "new", NONE, 1.0); u.lift(vec![e(&[4], "new", 20.0), e(&[3, 5], "ab", 8.0)]); u.unsay(3); assert_eq!(all(&u), was); u.observe(NONE, &[4], "new", NONE, 1.0); u.observe(NONE, &[3, 5], "ab", 7, 1.0);
         // In the file there are only the uses; a word without any goes with its lift.
-        u.lift(vec![e(&[4], "new", 9.0), e(&[8], "never used", 9.0)]); let mut o = u.image(1); User::seal(&mut o); let p = std::env::temp_dir().join(format!("typemore-lift-{}", std::process::id())); std::fs::write(&p, o).unwrap(); let mut v = User::load(&p, 1, |_, _| NONE).unwrap(); std::fs::remove_file(p).unwrap();
+        u.lift(vec![e(&[4], "new", 9.0), e(&[8], "never used", 9.0)]); let mut o = u.image(1); User::seal(&mut o); let p = std::env::temp_dir().join(format!("ayano-lift-{}", std::process::id())); std::fs::write(&p, o).unwrap(); let mut v = User::load(&p, 1, |_, _| NONE).unwrap(); std::fs::remove_file(p).unwrap();
         v.lift(vec![]); u.lift(vec![]); for u in [&u, &v] { assert_eq!(u.len(), 3); assert_eq!(u.find(&[8], "never used"), NONE); let n = u.find(&[4], "new"); assert!((u.eff(n) - 1.0).abs() < 0.01 && u.p_uni(n) < 0.02); assert!(u.p_bi(u.find(&[3, 5], "ab"), u.find(&[3, 9], "ac")) > 0.0); }
         u.forget("ab"); u.lift(vec![e(&[3, 5], "ab", 8.0)]); assert!(u.is_blocked("ab"), "what is never to be suggested stays so");
     }
     /// A word that has only a lift is not in the file, and what follows on what is still right without it.
     #[test] fn lifts_stay_out_of_the_file() {
-        let e = |k: &[u16], t: &str| (k.to_vec(), t.to_string(), NONE, 9.0); let load = |u: &mut User| { let mut o = u.image(1); User::seal(&mut o); let p = std::env::temp_dir().join(format!("typemore-lift-file-{}", std::process::id())); std::fs::write(&p, o).unwrap(); let v = User::load(&p, 1, |_, _| NONE).unwrap(); std::fs::remove_file(p).unwrap(); v };
+        let e = |k: &[u16], t: &str| (k.to_vec(), t.to_string(), NONE, 9.0); let load = |u: &mut User| { let mut o = u.image(1); User::seal(&mut o); let p = std::env::temp_dir().join(format!("ayano-lift-file-{}", std::process::id())); std::fs::write(&p, o).unwrap(); let v = User::load(&p, 1, |_, _| NONE).unwrap(); std::fs::remove_file(p).unwrap(); v };
         let mut u = User::default(); let a = u.observe(NONE, &[1], "a", NONE, 1.0); u.lift(vec![e(&[2], "only lifted"), e(&[3], "lifted too")]); let l = u.find(&[2], "only lifted"); let b = u.observe(a, &[4], "b", NONE, 1.0); u.observe(l, &[5], "c", NONE, 1.0); assert!(l < b);
         let v = load(&mut u); assert_eq!(v.len(), 3); assert_eq!(v.find(&[2], "only lifted"), NONE); let (x, y) = (v.find(&[1], "a"), v.find(&[4], "b")); assert_eq!(v.p_bi(x, y), u.p_bi(a, b)); assert!(v.p_bi(x, y) > 0.0); assert_eq!(v.nexts(x).len(), 1);
         assert!(!u.is_dirty()); u.lift(vec![]); assert_eq!(u.len(), 3); assert!(!u.is_dirty(), "there is nothing new to save");

@@ -1,5 +1,5 @@
 [package]
-name = "typemore-core"
+name = "ayano"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

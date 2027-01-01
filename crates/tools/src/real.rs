@@ -1,6 +1,6 @@
 //! Strokes of real people, see docs/glide.md. A line is: who, word, how much higher than wide the keys are, and further on, last, the points as `ms,x,y;…` in key widths and rows.
 use std::{fs, path::Path, sync::Arc, time::Instant};
-use typemore_core::{bin::Container, en::EnDict, glide::{places, qwerty, trace, Glider, Habit, Manner}};
+use ayano::{bin::Container, en::EnDict, glide::{places, qwerty, trace, Glider, Habit, Manner}};
 
 pub struct Real<'a> { /** Which line of the file. */ pub line: usize, pub who: &'a str, pub word: &'a str, pub high: f32, pub ms: Vec<f32>, pub path: Vec<(f32, f32)> }
 /// Several of them, one behind the other with a | between.
@@ -43,12 +43,12 @@ pub fn letters(test: &str) {
 }
 /// Chinese sentences from strokes put together of pieces of real ones, see `data/scripts/real_glide.py`: who, words, how much higher than wide, their pinyin, the strokes.
 pub fn chinese(dir: &str, test: &str) {
-    use typemore_core::session::{Lang, Session}; let file = fs::read_to_string(test).unwrap(); let mut lines: Vec<Vec<&str>> = file.lines().map(|l| l.split('\t').collect()).collect(); lines.sort_by_key(|l| l[0]); let (m, show, learn) = (manner(), std::env::var("SHOW").is_ok(), learn());
+    use ayano::session::{Lang, Session}; let file = fs::read_to_string(test).unwrap(); let mut lines: Vec<Vec<&str>> = file.lines().map(|l| l.split('\t').collect()).collect(); lines.sort_by_key(|l| l[0]); let (m, show, learn) = (manner(), std::env::var("SHOW").is_ok(), learn());
     let res: Vec<([usize; 5], Vec<u32>)> = std::thread::scope(|s| lines.chunk_by(|a, b| a[0] == b[0]).collect::<Vec<_>>().chunks(lines.chunk_by(|a, b| a[0] == b[0]).count().div_ceil(4)).map(|v| { let v = v.to_vec(); s.spawn(move || {
         let open = |n: &str| Container::open(&Path::new(dir).join(n)).unwrap(); let mut s = Session::new(Path::new("/nonexistent")); s.add_pack(open("moe.bin")); s.load(Lang::Zh, open("zh.bin")).unwrap(); s.set_learning(false); s.set_predict(false); s.manner = m; let (mut n, mut t) = ([0; 5], vec![]);
         for who in v { for (i, c) in who.iter().enumerate() { s.high = c[2].parse().unwrap(); let strokes = strokes(c[4]); let keys = qwerty();
             // The hand is known from the other sentences it wrote.
-            s.habit = Habit::default(); if learn > 0 { for (_, o) in who.iter().enumerate().filter(|o| o.0 != i) { for ((p, ms), w) in self::strokes(o[4]).iter().zip(o[3].split('|')) { let k = s.habit.applied(&keys); let mut t = trace(p, ms, w.replace(' ', "").as_bytes(), &k, &keys, s.high, &m); if learn < 2 { t.1 = [0.0; typemore_core::glide::MOVES]; } s.habit.learn(&t); } } }
+            s.habit = Habit::default(); if learn > 0 { for (_, o) in who.iter().enumerate().filter(|o| o.0 != i) { for ((p, ms), w) in self::strokes(o[4]).iter().zip(o[3].split('|')) { let k = s.habit.applied(&keys); let mut t = trace(p, ms, w.replace(' ', "").as_bytes(), &k, &keys, s.high, &m); if learn < 2 { t.1 = [0.0; ayano::glide::MOVES]; } s.habit.learn(&t); } } }
             let slide = |s: &mut Session, p: &(Vec<(f32, f32)>, Vec<f32>)| { s.glide_timed(&p.0, if learn > 2 { &p.1 } else { &[] }, false) };
             for (p, py) in strokes.iter().zip(c[3].split('|')) { s.reset(); s.committed_other(); slide(&mut s, p); s.end_glide(); let got = s.zh.as_ref().map(|z| String::from_utf8_lossy(z.input()).trim_end_matches('\'').to_string()).unwrap_or_default(); n[0] += 1; n[1] += (got == py.replace(' ', "'")) as usize; }
             s.reset(); s.committed_other(); for p in &strokes { let a = Instant::now(); slide(&mut s, p); t.push(a.elapsed().as_nanos() as u32); s.end_glide(); } let (got, want) = (s.text(0).unwrap_or_default(), c[1].replace(' ', "")); n[2] += 1; n[3] += (got == want) as usize; n[4] += want.chars().zip(got.chars()).filter(|(a, b)| a != b).count(); if show && got != want { println!("{want}\t{got}"); } } }
@@ -57,10 +57,10 @@ pub fn chinese(dir: &str, test: &str) {
     println!("strokes {}  pinyin {:.2}%  sentences {} right {:.2}%   p50 {}us p99 {}us", n[0], pc(n[1], n[0]), n[2], pc(n[3], n[2]), t[t.len() / 2] / 1000, t[t.len() * 99 / 100] / 1000);
 }
 /// How unlikely the right one is taken to be among all that were found, as minus its logarithm.
-fn unsure(hits: &[typemore_core::glide::Hit], at: Option<usize>) -> f32 { let low = hits.first().map_or(0.0, |h| h.score()); let sum: f32 = hits.iter().map(|h| (low - h.score()).exp()).sum(); at.map_or(10.0, |a| (hits[a].score() - low + sum.ln()).min(10.0)) }
+fn unsure(hits: &[ayano::glide::Hit], at: Option<usize>) -> f32 { let low = hits.first().map_or(0.0, |h| h.score()); let sum: f32 = hits.iter().map(|h| (low - h.score()).exp()).sum(); at.map_or(10.0, |a| (hits[a].score() - low + sum.ln()).min(10.0)) }
 /// The same strokes one by one, and only what they are read as.
 pub fn readings(dir: &str, test: &str) {
-    use typemore_core::{pinyin::SYL, zhdict::ZhDict}; let file = fs::read_to_string(test).unwrap(); let lines: Vec<&str> = file.lines().collect(); let m = manner(); let d = ZhDict::new(Container::open(&Path::new(dir).join("zh.bin")).unwrap()).unwrap();
+    use ayano::{pinyin::SYL, zhdict::ZhDict}; let file = fs::read_to_string(test).unwrap(); let lines: Vec<&str> = file.lines().collect(); let m = manner(); let d = ZhDict::new(Container::open(&Path::new(dir).join("zh.bin")).unwrap()).unwrap();
     let res: Vec<(usize, usize, usize, f32)> = std::thread::scope(|s| lines.chunks(lines.len().div_ceil(4)).map(|v| { let d = &d; s.spawn(move || { let mut g = Glider::default(); g.manner = m; let mut n = (0, 0, 0, 0.0);
         for l in v { let c: Vec<&str> = l.split('\t').collect(); g.high = c[2].parse().unwrap(); for (p, py) in c[4].split('|').zip(c[3].split('|')) { let p = points(p).0;
             let hits = d.glide(&mut g, &p, &qwerty(), 12); let at = hits.iter().position(|h| h.key.iter().map(|&s| SYL[s as usize]).eq(py.split(' '))); n.0 += 1; n.1 += (at == Some(0)) as usize; n.2 += at.is_some_and(|a| a < 6) as usize; n.3 += unsure(&hits, at); } } n }) }).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());

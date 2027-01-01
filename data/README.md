@@ -7,7 +7,7 @@ scripts/dict.sh unpack 目录   # 得到 zh.bin moe.bin jp.bin en.bin ja.bin han
 scripts/dict.sh pack 目录     # 重新生成之后压回应用里，没变的不会重压
 ```
 
-下面是从原始数据重新生成它们的步骤。以下命令假定 `$W` 是工作目录，`T=engine/target/release/typemore-tools`（`cd engine && cargo build --release -p typemore-tools`）。
+下面是从原始数据重新生成它们的步骤。以下命令假定 `$W` 是工作目录，`T=target/release/ayano-tools`（`cd engine && cargo build --release -p ayano-tools`）。
 
 ## 1. 原始数据
 
@@ -96,7 +96,7 @@ $T lm-zh $W/base.bin $W/counts zh.bin lccc:3 subs:4 zhihu0:2 zhihu1:2 zhihu2:2 z
 语料同样只用来统计：PTT 回文（[Gossiping-Chinese-Corpus](https://github.com/zake7749/Gossiping-Chinese-Corpus) 的 `reply.7z` 和问答）、[DRCD](https://github.com/DRCKnowledgeTeam/DRCD)、台湾法规（[mojLawSplitJSON](https://github.com/kong0107/mojLawSplitJSON)）、台湾新闻（[icorpus](https://github.com/Taiwanese-Corpus/icorpus_ka1_han3-ji7) 的 `語料/原始華語.txt`，每行一句，直接用）。`extract_corpus.py` 的 `ptt`、`gossip`、`drcd`、`law` 把前几种变成每行一句。
 
 ```bash
-data/scripts/prep_hant.py $H/raw data/curated engine/crates/core/src/syllables.rs $H/hant.tsv $H/variants.tsv $H/fold.tsv
+data/scripts/prep_hant.py $H/raw data/curated crates/ayano/src/syllables.rs $H/hant.tsv $H/variants.tsv $H/fold.tsv
 (cd $H/txt && $T lm $H/hant.tsv $H/variants.tsv $H/h ptt.txt:3 gossip.txt:3 drcd.txt:8 news.txt:12 law.txt:1)
 PRUNE=12 $T build-hant $H/hant.tsv $H/h.uni.tsv $H/h.bi.bin $H/raw/emoji_word.txt $H/fold.tsv $H/hant.raw.bin
 $T clean-hant $H/hant.raw.bin data/curated/hant_simplified.tsv hant.bin
@@ -124,7 +124,7 @@ $T build-ja $W/raw/mozc ja.bin
 data/scripts/check_ja.py                                   # 检查手工整理的表：格式、重复、繁简、缺读音
 data/scripts/make_jp.py $W/raw data/curated $W/jp.tsv      # 手工表在前，其余来自 Wikidata 的日中对照和 mozc 的读音
 $T build-jp $W/jp.tsv zh.bin jp.bin
-engine/target/release/examples/misfire 词典目录 评测.tsv   # 开和关各打一遍：平时打中文有没有被抢
+target/release/examples/misfire 词典目录 评测.tsv   # 开和关各打一遍：平时打中文有没有被抢
 ```
 
 表里三栏：日文写法（最常用的在前）、中文说法、罗马字。
@@ -148,7 +148,7 @@ SLIP=wrong $T eval-zh zh.bin $W/eval/review.tsv full   # 每句随机错一个�
 $T eval-tap zh.bin $W/eval/chat.tsv 0.3 0.38   # 落点散布 0.3 个键宽；加 WALK=1 用走路时的容错
 $T eval-glide DICTDIR words.tsv normal         # 模拟的滑动轨迹，词表用 glide_eval.py 生成，见 docs/glide.md
 $T eval-real DICTDIR real.held.tsv              # 真人的滑动轨迹，下载和整理见 docs/glide.md
-cargo run --release -p typemore-core --example footprint -- DICTDIR $W/eval/chat.tsv
+cargo run --release -p ayano --example footprint -- DICTDIR $W/eval/chat.tsv
 ```
 
 二元组按词表里的行号引用词。只想加几个词、不重新训练时，新词必须加在 `zh_lex.tsv` 末尾；插在中间会让后面的词全部错位，`build-zh` 会检查并拒绝。

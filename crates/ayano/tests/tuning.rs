@@ -1,12 +1,12 @@
-//! What the engine finds out for AI 调优. Set TYPEMORE_DICT to the directory with the dictionaries.
-use typemore_core::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
+//! What the engine finds out for AI 调优. Set AYANO_DICT to the directory with the dictionaries.
+use ayano::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
 use std::path::PathBuf;
 
 fn open(name: &str) -> Option<(Session, PathBuf)> {
-    let d = std::env::var_os("TYPEMORE_DICT").map(PathBuf::from)?; let u = std::env::temp_dir().join(format!("typemore-tuning-{}-{name}", std::process::id())); let _ = std::fs::remove_dir_all(&u); std::fs::create_dir_all(&u).unwrap();
+    let d = std::env::var_os("AYANO_DICT").map(PathBuf::from)?; let u = std::env::temp_dir().join(format!("ayano-tuning-{}-{name}", std::process::id())); let _ = std::fs::remove_dir_all(&u); std::fs::create_dir_all(&u).unwrap();
     let mut s = Session::new(&u); s.add_pack(Container::open(&d.join("moe.bin")).unwrap()); for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } s.set_lang(Lang::Zh); Some((s, u))
 }
-macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { eprintln!("TYPEMORE_DICT not set, skipped"); return } } } }
+macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { eprintln!("AYANO_DICT not set, skipped"); return } } } }
 fn ty(s: &mut Session, t: &str) { for c in t.chars() { assert!(s.key(c, &[]), "{c}"); } }
 fn pick(s: &mut Session, t: &str) { let i = (0..s.count()).find(|&i| s.text(i).as_deref() == Some(t)).unwrap_or_else(|| panic!("{t} not offered")); s.select(i); }
 

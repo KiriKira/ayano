@@ -38,6 +38,6 @@ fn main() {
         ["show-after", bin, inputs @ ..] => eval::show_after(bin, inputs),
         ["import", dicts, files @ ..] => eval::import(dicts, files),
         ["show-zh", bin, inputs @ ..] => eval::show(bin, inputs),
-        _ => { eprintln!("usage: typemore-tools lm LEX T2S OUT_PREFIX file:weight...\n       typemore-tools build-zh LEX COUNTS BIGRAMS EMOJI OUT PACK_OUT\n       typemore-tools count-zh ZH.BIN T2S OUT AVOID FILE[:d]...\n       typemore-tools lm-zh ZH.BIN COUNTS OUT NAME:WEIGHT...\n       typemore-tools build-hant LEX COUNTS BIGRAMS EMOJI FOLD OUT\n       typemore-tools clean-hant BIN LIST OUT"); std::process::exit(2) }
+        _ => { eprintln!("usage: ayano-tools lm LEX T2S OUT_PREFIX file:weight...\n       ayano-tools build-zh LEX COUNTS BIGRAMS EMOJI OUT PACK_OUT\n       ayano-tools count-zh ZH.BIN T2S OUT AVOID FILE[:d]...\n       ayano-tools lm-zh ZH.BIN COUNTS OUT NAME:WEIGHT...\n       ayano-tools build-hant LEX COUNTS BIGRAMS EMOJI FOLD OUT\n       ayano-tools clean-hant BIN LIST OUT"); std::process::exit(2) }
     }
 }

@@ -1,6 +1,6 @@
 # 滑动输入的识别
 
-代码在 `engine/crates/core/src/glide.rs`，中文和英文共用。
+代码在 `crates/ayano/src/glide.rs`，中文和英文共用。
 
 ## 原来的问题
 
@@ -84,10 +84,10 @@
 
 ```bash
 data/scripts/real_glide.py strokes real.tsv train.jsonl dev.jsonl …      # 得到 real.fit.tsv（调参）和 real.held.tsv（验证）
-typemore-tools eval-real 词典目录 real.held.tsv                           # LEARN=3 边滑边学（见下），P=side=.3,cut=.2 试别的参数
-P=side=.5,start=.5,end=.5 typemore-tools letters real.held.tsv > real.held.let
+ayano-tools eval-real 词典目录 real.held.tsv                           # LEARN=3 边滑边学（见下），P=side=.3,cut=.2 试别的参数
+P=side=.5,start=.5,end=.5 ayano-tools letters real.held.tsv > real.held.let
 data/scripts/real_glide.py piece real.held.tsv real.held.let OUT_DIR/words.tsv zh.tsv 2 1500
-typemore-tools eval-real-zh 词典目录 zh.tsv                               # read-real-zh 只看每一笔的拼音，快得多
+ayano-tools eval-real-zh 词典目录 zh.tsv                               # read-real-zh 只看每一笔的拼音，快得多
 ```
 
 试过没有用的：方向差一点点不扣分、偏离直线太远时少扣、路越长越容忍横向的偏差、切角平均值按路长另算一条线。
@@ -144,7 +144,7 @@ typemore-tools eval-real-zh 词典目录 zh.tsv                               # 
 ```bash
 data/scripts/review_eval.py snownlp-0.12.3/snownlp/sentiment review.tsv
 data/scripts/glide_eval.py review.tsv OUT_DIR                 # chars.tsv words.tsv phrases.tsv en.tsv
-typemore-tools eval-glide 词典目录 OUT_DIR/words.tsv normal     # careful normal hasty ruler
+ayano-tools eval-glide 词典目录 OUT_DIR/words.tsv normal     # careful normal hasty ruler
 ```
 
 **下面的数字都是以前的手滑出来的**，切角比 99% 的真人还深，收笔又太准，只能互相比较，不能和现在的比。

@@ -1,14 +1,14 @@
 //! Accuracy and latency on held-out text: `text \t pin yin` per line.
-use typemore_core::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::ZhDict, zhuyin};
+use ayano::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::ZhDict, zhuyin};
 use std::{fs, hash::{Hash, Hasher}, path::Path, sync::Arc, time::Instant};
 
 fn scheme(s: &str) -> Scheme { match s { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, "zhuyin" | "tones" => Scheme::Zhuyin, _ => Scheme::Full } }
 pub fn zh(bin: &str, test: &str, scheme: &str) {
     let mut d = ZhDict::open(Path::new(bin)).unwrap();
     // A folder that `import` filled.
-    if let Ok(b) = std::env::var("BOOKS") { let b = typemore_core::book::index::chinese(Path::new(&b), &d); d.set_book(b); } let d = Arc::new(d);
+    if let Ok(b) = std::env::var("BOOKS") { let b = ayano::book::index::chinese(Path::new(&b), &d); d.set_book(b); } let d = Arc::new(d);
     let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; if std::env::var("PLAIN").is_err() { english(&mut z, bin); }
-    let sc = self::scheme(scheme); let pin = typemore_core::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
+    let sc = self::scheme(scheme); let pin = ayano::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
     z.configure(sc, 0, true);
     let t9 = |c: u8| b"22233344455566677778889999"[(c - b'a') as usize];
     // SLIP=wrong|swap|drop|extra: one such mistake somewhere in every sentence, with no word of where the finger was.
@@ -21,7 +21,7 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     if let Ok(f) = std::env::var("USED") { z.configure(Scheme::Full, 0, true); z.learn = true; for l in fs::read_to_string(f).unwrap().lines() { let (text, py) = l.split_once('\t').unwrap(); z.committed_other(); for k in py.bytes().filter(|c| *c != b' ') { z.push(k, &[]); } self::effort(&mut z, text); } z.learn = false; z.configure(sc, 0, true); println!("  words known: {}", z.user.len()); }
     for l in fs::read_to_string(test).unwrap().lines() {
         let (text, py) = l.split_once('\t').unwrap();
-        let keys: Vec<u8> = if sc == Scheme::Zhuyin { py.split(' ').flat_map(|y| typemore_core::pinyin::id(y).map_or(vec![], |i| zhuyin::NAMES[i as usize].chars().chain((scheme == "tones").then_some('ˋ')).filter_map(zhuyin::byte).collect())).collect() } else if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else if sc.is_double() { py.split(' ').flat_map(|y| pin.double_keys(y).unwrap_or_else(|| { unspelled.insert(y.to_string()); [b'a', b'a'] })).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
+        let keys: Vec<u8> = if sc == Scheme::Zhuyin { py.split(' ').flat_map(|y| ayano::pinyin::id(y).map_or(vec![], |i| zhuyin::NAMES[i as usize].chars().chain((scheme == "tones").then_some('ˋ')).filter_map(zhuyin::byte).collect())).collect() } else if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else if sc.is_double() { py.split(' ').flat_map(|y| pin.double_keys(y).unwrap_or_else(|| { unspelled.insert(y.to_string()); [b'a', b'a'] })).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
         z.committed_other(); let keys = if slip.is_empty() { keys } else { slipped(keys, &slip, &mut rnd) };
         for k in keys { let t = Instant::now(); z.push(k, &[]); lat.push(t.elapsed().as_nanos() as u32); if let Some(h) = &mut sum { (0..z.count()).for_each(|i| z.text(i).hash(h)); } }
         let got = z.text(0).unwrap_or_default(); n += 1;
@@ -38,7 +38,7 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
 /// The same sentences written one after the other by somebody whose choices are learned, each in pieces of 1 to `max` characters or, with 0, at once: how much comes out right on its own, next to what would without learning.
 /// Then what one more choice does to somebody who has written all that: of two words that sound the same the second is chosen once, and typed again it should come first.
 pub fn learn(bin: &str, test: &str, scheme: &str, max: usize) {
-    let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let sc = self::scheme(scheme); let pin = typemore_core::pinyin::Pinyin::new(sc, 0); let show = std::env::var("SHOW").is_ok();
+    let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let sc = self::scheme(scheme); let pin = ayano::pinyin::Pinyin::new(sc, 0); let show = std::env::var("SHOW").is_ok();
     let keys = |py: &[&str]| -> Vec<u8> { if sc.is_double() { py.iter().flat_map(|y| pin.double_keys(y).unwrap_or([b'a', b'a'])).collect() } else { py.concat().bytes().map(|c| if sc == Scheme::T9 { b"22233344455566677778889999"[(c - b'a') as usize] } else { c }).collect() } };
     let new = || { let mut z = Zh::new(d.clone(), User::default()); z.predict = false; z.emoji = false; english(&mut z, bin); z.configure(sc, 0, true); z }; let (mut z, mut plain) = (new(), new()); plain.learn = false;
     let mut r = 88172645463325252u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let (mut n, mut ok, mut top5, mut without, mut effort) = (0, 0, 0, 0, 0.0);
@@ -52,7 +52,7 @@ pub fn learn(bin: &str, test: &str, scheme: &str, max: usize) {
     let mut pairs: Vec<(f32, u32)> = d.children(0).flat_map(|a| d.children(a)).filter(|&b| d.node_words(b).len() > 1).map(|b| (d.cost(d.node_words(b).start), b)).collect(); pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
     let (mut all, mut once) = (0, 0);
     for (_, b) in pairs.into_iter().take(1500).step_by(5) {
-        let syl = d.node_key(b); let k = keys(&syl.iter().map(|&s| typemore_core::zh::syllable(s)).collect::<Vec<_>>()); let ty = |z: &mut Zh| { z.forget_context(); for &c in &k { z.push(c, &[]); } }; ty(&mut z);
+        let syl = d.node_key(b); let k = keys(&syl.iter().map(|&s| ayano::zh::syllable(s)).collect::<Vec<_>>()); let ty = |z: &mut Zh| { z.forget_context(); for &c in &k { z.push(c, &[]); } }; ty(&mut z);
         let Some((i, t)) = (1..6).filter_map(|i| Some((i, z.text(i)?))).find(|(i, t)| z.is_whole(*i) && t.chars().count() == 2 && d.find(&syl, t).is_some()) else { z.clear(); continue }; z.select(i); ty(&mut z); all += 1;
         if z.text(0).as_ref() == Some(&t) { once += 1; } else if show { println!("{t} once\t{}", z.text(0).unwrap_or_default()); } z.clear(); z.erased(2);
     }
@@ -60,7 +60,7 @@ pub fn learn(bin: &str, test: &str, scheme: &str, max: usize) {
     println!("{scheme:>6}  pieces {n}  learning {:.1}%  top5 {:.1}%  without {:.1}%  effort {:.3}  words {}   chosen once and first {:.1}% of {all}", of(ok, n), of(top5, n), of(without, n), effort / n as f64, z.user.len(), of(once, all));
 }
 /// English words and Japanese names may turn up within sentences, as they do on the phone.
-fn english(z: &mut Zh, bin: &str) { if let Ok(d) = Container::open(&Path::new(bin).with_file_name("en.bin")).and_then(typemore_core::en::EnDict::new) { z.set_english(Some(&Arc::new(d))); } if let Ok(j) = typemore_core::japan::Japan::open(&Path::new(bin).with_file_name("jp.bin")) { z.japan = Some(Arc::new(j)); } }
+fn english(z: &mut Zh, bin: &str) { if let Ok(d) = Container::open(&Path::new(bin).with_file_name("en.bin")).and_then(ayano::en::EnDict::new) { z.set_english(Some(&Arc::new(d))); } if let Ok(j) = ayano::japan::Japan::open(&Path::new(bin).with_file_name("jp.bin")) { z.japan = Some(Arc::new(j)); } }
 /// What it takes to get `text` out of the candidates, always choosing the one that gets furthest: every choice counts 1, and
 /// every candidate in front of it, which has to be read first, a tenth.
 fn effort(z: &mut Zh, text: &str) -> f64 { let sum = choose(z, text); z.committed_other(); sum }
@@ -78,7 +78,7 @@ fn slipped(mut k: Vec<u8>, how: &str, rnd: &mut impl FnMut(usize) -> usize) -> V
     match how { "wrong" => k[i] = near(k[i], rnd(64)), "swap" => if i + 1 < k.len() { k.swap(i, i + 1) }, "drop" => { k.remove(i); } "extra" => { let c = if rnd(2) == 0 { k[i] } else { near(k[i], rnd(64)) }; k.insert(i, c); } _ => panic!("no such slip") }
     k
 }
-#[cfg(feature = "prof")] pub fn prof() { let p = unsafe { typemore_core::zh::PROF }; println!("  lattice {}us  collect {}us  cands {}  states {}", p.0 / p.4 / 1000, p.1 / p.4 / 1000, p.2 / p.4, p.3 / p.4); }
+#[cfg(feature = "prof")] pub fn prof() { let p = unsafe { ayano::zh::PROF }; println!("  lattice {}us  collect {}us  cands {}  states {}", p.0 / p.4 / 1000, p.1 / p.4 / 1000, p.2 / p.4, p.3 / p.4); }
 /// Interactive-ish: print candidates for each input.
 pub fn show(bin: &str, inputs: &[&str]) {
     let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap());
@@ -120,7 +120,7 @@ pub fn show_after(bin: &str, inputs: &[&str]) {
 }
 
 pub fn show_ja(bin: &str, inputs: &[&str]) {
-    use typemore_core::{ja::Ja, jadict::JaDict};
+    use ayano::{ja::Ja, jadict::JaDict};
     let d = Arc::new(JaDict::new(Container::open(Path::new(bin)).unwrap()).unwrap()); let mut j = Ja::new(d, User::default()); let mut worst = 0;
     for i in inputs {
         j.committed_other(); let mut us = vec![]; for c in i.chars() { let t = Instant::now(); j.push(c); us.push(t.elapsed().as_micros()); }
@@ -130,7 +130,7 @@ pub fn show_ja(bin: &str, inputs: &[&str]) {
 }
 
 pub fn show_en(bin: &str, inputs: &[&str]) {
-    use typemore_core::en::{En, EnDict};
+    use ayano::en::{En, EnDict};
     let d = Arc::new(EnDict::new(Container::open(Path::new(bin)).unwrap()).unwrap()); let mut e = En::new(d, User::default()); let mut worst = 0; e.learn = false;
     const ADJ: [&str; 26] = ["qwsz", "vghn", "xdfv", "serfcx", "wsdr", "drtgvc", "ftyhbv", "gyujnb", "ujko", "huikmn", "jiolm", "kop", "njk", "bhjm", "iklp", "ol", "wa", "edft", "awedxz", "rfgy", "yhji", "cfgb", "qase", "zsdc", "tghu", "asx"];
     for i in inputs { e.committed_other(); for w in i.split(' ') { for c in w.chars() { let near: Vec<(u8, f32)> = if c.is_ascii_lowercase() { ADJ[(c as u8 - b'a') as usize].bytes().map(|b| (b, 3.5)).collect() } else { vec![] }; let t = Instant::now(); e.push(c, &near); worst = worst.max(t.elapsed().as_micros()); }
@@ -149,7 +149,7 @@ impl Dice {
 }
 /// A synthetic stroke the way hands make them: one minimum-jerk movement per letter, timed by distance (Fitts), each beginning before the
 /// last has ended, a little bent, with the aim off by some amount for the whole stroke and by more for every letter. The recogniser knows none of this.
-fn stroke(word: &str, keys: &typemore_core::glide::Keys, high: f32, hand: &Hand, r: &mut Dice) -> Vec<(f32, f32)> {
+fn stroke(word: &str, keys: &ayano::glide::Keys, high: f32, hand: &Hand, r: &mut Dice) -> Vec<(f32, f32)> {
     let mut to: Vec<(f32, f32)> = vec![]; let mut from: Vec<(f32, f32)> = vec![]; let (bx, by) = (r.normal() * hand.sigma * 0.4, r.normal() * hand.sigma * 0.4 / high); let mut last = 0;
     for c in word.bytes() { if c == last { continue; } last = c; let k = keys[(c - b'a') as usize]; let s = hand.sigma * if to.is_empty() { 0.8 } else { 0.95 }; to.push((k.0 + bx + r.normal() * s, k.1 + by + r.normal() * s / high)); from.push(k); }
     for i in 1..to.len() { let d = (from[i].0 - from[i - 1].0, (from[i].1 - from[i - 1].1) * high); let l = d.0.hypot(d.1).max(0.1); let e = hand.along * (l.sqrt() * r.normal() * if i + 1 == to.len() { 1.1 } else { 1.0 } + if i + 1 == to.len() { 0.5 } else { 0.0 }); to[i].0 += d.0 / l * e; to[i].1 += d.1 / l * e / high; }
@@ -174,7 +174,7 @@ fn stroke(word: &str, keys: &typemore_core::glide::Keys, high: f32, hand: &Hand,
 }
 /// The same strokes for the words of a file of real ones, in the same form, to compare the two (see `real::letters`).
 pub fn draw(test: &str, hand: &str) {
-    let keys = typemore_core::glide::qwerty(); let mut r = Dice(88172645463325252); let h = named(hand);
+    let keys = ayano::glide::qwerty(); let mut r = Dice(88172645463325252); let h = named(hand);
     for l in fs::read_to_string(test).unwrap().lines() { let v: Vec<&str> = l.split('\t').collect(); let high: f32 = v[2].parse().unwrap(); let p = stroke(v[1], &keys, high, &h, &mut r); println!("{}\t{}\t{}\t{}", v[0], v[1], v[2], p.iter().enumerate().map(|(i, p)| format!("{},{:.3},{:.3}", i * 8, p.0, p.1)).collect::<Vec<_>>().join(";")); }
 }
 fn named(hand: &str) -> Hand {
@@ -185,7 +185,7 @@ fn named(hand: &str) -> Hand {
 /// HIGH: how much higher than wide the keys are.
 /// LIMIT: how many lines, SKIP: how many to leave out first, SEED: other strokes for the same words, SHOW: what went wrong.
 pub fn glide(dir: &str, test: &str, hand: &str) {
-    use typemore_core::{glide::qwerty, session::{Lang, Session}}; let env = |k: &str, d: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    use ayano::{glide::qwerty, session::{Lang, Session}}; let env = |k: &str, d: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let h = named(hand);
     let mut s = Session::new(Path::new("/nonexistent")); let open = |n: &str| Container::open(&Path::new(dir).join(n)).unwrap(); let show = std::env::var("SHOW").is_ok(); let keys = qwerty(); let mut r = Dice(88172645463325252 ^ (env("SEED", 0) as u64) << 20);
     let high = std::env::var("HIGH").ok().and_then(|v| v.parse().ok()).unwrap_or(1.3);
@@ -195,7 +195,7 @@ pub fn glide(dir: &str, test: &str, hand: &str) {
     let mix = std::env::var("MIX").is_ok();
     // HABIT: this hand aims beside every key, by so much for all of them and as much again for each on its own. SHORT: and by so much of the way short of those far from the middle. WARM: how many lines from the end of the file it was watched writing before.
     let habit: f32 = std::env::var("HABIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); let mut own = Dice(0x9E3779B97F4A7C15 ^ (env("SEED", 0) as u64) << 20); let all = (own.normal() * habit, own.normal() * habit / high); let short: f32 = std::env::var("SHORT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); let aimed = keys.map(|k| (k.0 + all.0 + own.normal() * habit - (k.0 - 5.0) * short, k.1 + all.1 + own.normal() * habit / high));
-    for l in file.lines().rev().take(env("WARM", 0)) { for p in l.split_once('\t').map_or(l, |x| x.1).split('|') { let w = p.replace(' ', ""); let k = s.habit.applied(&keys); let t = typemore_core::glide::trace(&stroke(&w, &aimed, high, &h, &mut r), &[], w.as_bytes(), &k, &keys, high, &s.manner); s.habit.learn(&t); } }
+    for l in file.lines().rev().take(env("WARM", 0)) { for p in l.split_once('\t').map_or(l, |x| x.1).split('|') { let w = p.replace(' ', ""); let k = s.habit.applied(&keys); let t = ayano::glide::trace(&stroke(&w, &aimed, high, &h, &mut r), &[], w.as_bytes(), &k, &keys, high, &s.manner); s.habit.learn(&t); } }
     // P: side=.2,cut=.3 and so on, see `Manner`.
     s.manner = crate::real::manner();
     s.high = high; let (mut lat, mut long, mut n, mut read, mut first, mut four, mut whole, mut sentences, mut chars, mut right) = (vec![], vec![], 0, 0, 0, 0, 0, 0, 0, 0);
@@ -215,7 +215,7 @@ pub fn glide(dir: &str, test: &str, hand: &str) {
 /// Sloppy tapping: every tap lands at a random distance from its key. `tol` is the assumed spread the keyboard
 /// uses to weigh neighbours (0 = only the key that was hit counts). SIGMA is in key widths.
 pub fn tap(bin: &str, test: &str, sigma: f32, tol: f32) {
-    use typemore_core::glide::qwerty; let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; let sc = scheme(&std::env::var("SCHEME").unwrap_or_default()); z.configure(sc, 0, true); let pin = typemore_core::pinyin::Pinyin::new(sc, 0);
+    use ayano::glide::qwerty; let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; let sc = scheme(&std::env::var("SCHEME").unwrap_or_default()); z.configure(sc, 0, true); let pin = ayano::pinyin::Pinyin::new(sc, 0);
     let walk = std::env::var("WALK").is_ok(); let (lim, cap) = if walk { (7.0, 4) } else { (5.0, 2) }; let base: f32 = std::env::var("BASE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.3); let keys = qwerty(); let mut r = 88172645463325252u64; let mut un = move || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % 1_000_003) as f32 / 1_000_003.0 }; let mut g = move || { let (a, b) = (un().max(1e-6), un()); (-2.0 * a.ln()).sqrt() * (6.2831853 * b).cos() };
     let (mut n, mut ok, mut ch, mut chok, mut taps, mut miss) = (0, 0, 0, 0, 0, 0); let mut lat: Vec<u32> = vec![];
     for l in fs::read_to_string(test).unwrap().lines() {
@@ -234,7 +234,7 @@ pub fn tap(bin: &str, test: &str, sigma: f32, tol: f32) {
 }
 /// English words typed with sloppy taps, then space: how often does the right word come out, and how often is a correctly typed word spoiled?
 pub fn tap_en(dir: &str, test: &str, sigma: f32, base: f32) {
-    use typemore_core::{glide::qwerty, session::{Lang, Session}}; let mut s = Session::new(Path::new("/nonexistent")); s.load(Lang::En, Container::open(&Path::new(dir).join("en.bin")).unwrap()).unwrap(); s.set_learning(false); s.set_lang(Lang::En);
+    use ayano::{glide::qwerty, session::{Lang, Session}}; let mut s = Session::new(Path::new("/nonexistent")); s.load(Lang::En, Container::open(&Path::new(dir).join("en.bin")).unwrap()).unwrap(); s.set_learning(false); s.set_lang(Lang::En);
     let keys = qwerty(); let mut r = 88172645463325252u64; let mut un = move || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % 1_000_003) as f32 / 1_000_003.0 }; let mut g = move || { let (a, b) = (un().max(1e-6), un()); (-2.0 * a.ln()).sqrt() * (6.2831853 * b).cos() };
     let (mut n, mut raw, mut ok, mut spoiled) = (0, 0, 0, 0); let mut lat: Vec<u32> = vec![]; let show = std::env::var("SHOW").is_ok();
     for l in fs::read_to_string(test).unwrap().lines() {
@@ -254,7 +254,7 @@ pub fn tap_en(dir: &str, test: &str, sigma: f32, base: f32) {
 
 /// What the app would make of word lists. Everything goes to a folder of its own in the temporary directory, whose name is printed.
 pub fn import(dicts: &str, files: &[&str]) {
-    use typemore_core::book; let dir = std::env::temp_dir().join(format!("typemore-books-{}", std::process::id())); let known = book::Known::open(std::path::Path::new(dicts)); println!("{}", dir.display());
+    use ayano::book; let dir = std::env::temp_dir().join(format!("ayano-books-{}", std::process::id())); let known = book::Known::open(std::path::Path::new(dicts)); println!("{}", dir.display());
     for f in files { let b = std::fs::read(f).unwrap(); let t = std::time::Instant::now(); let r = book::import(&dir, &known, &b, f); println!("{f}\n  {r:?}  {:?}", t.elapsed());
         if let Ok(r) = r { if !r.id.is_empty() { let v = book::open(&book::books(&dir).join(format!("{}.book", r.id))).unwrap(); for e in v.iter().step_by((v.len() / 6).max(1)).take(7) { println!("    {:?} {} = {} ({})", e.kind, e.key, e.text, e.weight); } } } }
     let t = std::time::Instant::now(); if let Some(z) = &known.zh { let x = book::index::chinese(&dir, z); println!("chinese index: {:?} words, {:?}", x.map(|x| x.words()), t.elapsed()); }

@@ -64,7 +64,7 @@ impl Drop for Store { fn drop(&mut self) { if let Some((tx, t)) = self.thread.ta
 mod tests {
     use super::*;
     #[test] fn backup() {
-        let dir = std::env::temp_dir().join(format!("typemore-store-{}", std::process::id())); let _ = fs::remove_dir_all(&dir); fs::create_dir_all(&dir).unwrap(); let p = dir.join("zh.user"); let get = || load(&p, 1, |_, _| NONE);
+        let dir = std::env::temp_dir().join(format!("ayano-store-{}", std::process::id())); let _ = fs::remove_dir_all(&dir); fs::create_dir_all(&dir).unwrap(); let p = dir.join("zh.user"); let get = || load(&p, 1, |_, _| NONE);
         let mut st = Store::default(); let mut u = User::default(); assert!(get().is_empty());
         for w in ["a", "b", "c"] { u.observe(NONE, &[1], w, NONE, 1.0); st.write(0, p.clone(), u.image(1), true); assert!(!u.is_dirty()); } st.wait(); assert!(st.failed().is_empty()); assert_eq!(get().len(), 3);
         // Damaged: one save is lost, and the good file is written again without touching the backup.
