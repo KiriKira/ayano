@@ -22,6 +22,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/cache@v6
         with: { path: "dict/*.xz\ndict/index", key: "dict-${{ hashFiles('dict/lock') }}", enableCrossOsArchive: true }
+      # With a token it also works while the repository is private. What was downloaded is checked by the next step that needs it.
+      - run: gh release download "$(head -1 dict/lock)" --dir dict --skip-existing
+        env: { GH_TOKEN: "${{ github.token }}" }
       - run: python3 scripts/dict.py unpack || python scripts/dict.py unpack
       - run: AYANO_DICT="$PWD/dict/bin" cargo test --release --locked
       - name: C 接口
@@ -48,6 +51,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/cache@v6
         with: { path: "dict/*.xz\ndict/index", key: "dict-${{ hashFiles('dict/lock') }}", enableCrossOsArchive: true }
+      - run: gh release download "$(head -1 dict/lock)" --dir dict --skip-existing
+        env: { GH_TOKEN: "${{ github.token }}" }
       # The sentences are not ours to publish, so they are made from the package they come from. Kept, because they never change.
       - id: review
         uses: actions/cache@v6
