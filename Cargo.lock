@@ -18,6 +18,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ayano-capi"
+version = "0.1.0"
+dependencies = [
+ "ayano",
+]
+
+[[package]]
 name = "ayano-tools"
 version = "0.1.0"
 dependencies = [

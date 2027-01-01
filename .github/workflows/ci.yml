@@ -1,0 +1,75 @@
+name: 测试
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        with: { path: "dict/*.xz\ndict/index", key: "dict-${{ hashFiles('dict/lock') }}", enableCrossOsArchive: true }
+      - run: python3 scripts/dict.py unpack || python scripts/dict.py unpack
+      - run: AYANO_DICT="$PWD/dict/bin" cargo test --release --locked
+      - name: C 接口
+        if: runner.os != 'Windows'
+        run: |
+          cargo build --release --locked -p ayano-capi
+          cc -std=c11 -Wall -Wextra -Werror -Icrates/capi/include crates/capi/examples/type.c -Ltarget/release -layano_c -o target/type_c
+          mkdir -p target/user && LD_LIBRARY_PATH=target/release DYLD_LIBRARY_PATH=target/release target/type_c dict/bin target/user
+
+  # Nobody runs these yet, but they are to stay possible.
+  targets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          for t in aarch64-linux-android aarch64-apple-ios wasm32-unknown-unknown; do rustup target add $t; cargo check --locked --target $t -p ayano -p ayano-capi; done
+
+  # The engine may not get worse or slower than the last release: data/scripts/check_quality.py says what counts.
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        with: { path: "dict/*.xz\ndict/index", key: "dict-${{ hashFiles('dict/lock') }}", enableCrossOsArchive: true }
+      # The sentences are not ours to publish, so they are made from the package they come from. Kept, because they never change.
+      - id: review
+        uses: actions/cache@v6
+        with: { path: ~/review.tsv, key: "review-${{ hashFiles('data/scripts/review_eval.py', 'data/quality.json') }}" }
+      - if: steps.review.outputs.cache-hit != 'true'
+        run: |
+          cd "$RUNNER_TEMP" && python3 -m venv py && py/bin/pip install --quiet --retries 10 pypinyin==0.56.0
+          py/bin/pip download --quiet --retries 10 --no-binary :all: --no-deps snownlp==0.12.3 && tar xf snownlp-0.12.3.tar.gz
+          py/bin/python "$GITHUB_WORKSPACE/data/scripts/review_eval.py" snownlp-0.12.3/snownlp/sentiment ~/review.tsv
+      - name: 上一版的引擎
+        run: |
+          V=$(git ls-remote --tags origin 'v*' | sed -nE 's|.*refs/tags/(v[0-9.]+)$|\1|p' | sort -V | tail -1); echo "V=$V" >> "$GITHUB_ENV"
+          [ -n "$V" ] || exit 0
+          git fetch --quiet --depth 1 origin "refs/tags/$V" && git worktree add --quiet "$RUNNER_TEMP/old" FETCH_HEAD
+          cargo build --release --locked -p ayano-tools --manifest-path "$RUNNER_TEMP/old/Cargo.toml" --target-dir target/old
+          if cmp -s dict/lock "$RUNNER_TEMP/old/dict/lock"; then cp dict/index dict/*.xz "$RUNNER_TEMP/old/dict/" 2> /dev/null || true; fi
+          "$RUNNER_TEMP/old/scripts/dict.py" unpack
+      - name: 准确率和速度
+        shell: bash # with pipefail, or tee would hide the answer
+        run: |
+          scripts/dict.py unpack
+          cargo build --release --locked -p ayano-tools
+          { echo "### 引擎，和 ${V:-底线} 比"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          than=(); [ -z "$V" ] || than=(--than target/old/release/ayano-tools "$RUNNER_TEMP/old/dict/bin")
+          python3 data/scripts/check_quality.py target/release/ayano-tools dict/bin ~/review.tsv "${than[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

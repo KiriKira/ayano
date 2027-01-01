@@ -1,0 +1,15 @@
+[package]
+name = "ayano-capi"
+description = "C interface of the Ayano input method engine"
+repository.workspace = true
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "ayano_c"
+crate-type = ["cdylib", "staticlib"]
+test = false
+
+[dependencies]
+ayano = { path = "../ayano" }

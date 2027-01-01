@@ -1,0 +1,5 @@
+target/
+/dict/*
+!/dict/lock
+__pycache__/
+data/out/

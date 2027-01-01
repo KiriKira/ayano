@@ -14,5 +14,6 @@ pub mod jadict;
 pub mod romaji;
 pub mod en;
 pub mod session;
+pub mod host;
 pub mod store;
 pub mod glide;

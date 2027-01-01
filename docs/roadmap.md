@@ -1,6 +1,6 @@
 # 引擎优化清单
 
-对照 Rime（librime）和 Fcitx5（libime、fcitx5-chinese-addons）的整个版本历史，列出 Typemore 引擎还可以加的优化。原则：借鉴思路，不搬实现；每一项都要量过，首选准确率不能降，每键耗时不能明显变长。
+对照 Rime（librime）和 Fcitx5（libime、fcitx5-chinese-addons）的整个版本历史，列出 Ayano 还可以加的优化。原则：借鉴思路，不搬实现；每一项都要量过，首选准确率不能降，每键耗时不能明显变长。
 
 状态：✅ 已实现，⬜ 还没做。
 

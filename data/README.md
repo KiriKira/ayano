@@ -1,13 +1,13 @@
 # 词典怎么来的
 
-词典压缩后放在 `app/src/main/assets/dict/`：每个切成 26 MB 一段再用 xz 压，手机上可以几段一起解。`index` 记着原始大小和校验值，内容没变的词典在应用更新后不会重新解压。
+词典不在仓库里，放在 Releases 的 `dict-数字`，`dict/lock` 记着用哪一版。每个词典切成 26 MB 一段再用 xz 压，手机上可以几段一起解。`index` 记着原始大小和校验值，用它的应用可以只重新解压变了的词典。
 
 ```bash
-scripts/dict.sh unpack 目录   # 得到 zh.bin moe.bin jp.bin en.bin ja.bin hant.bin
-scripts/dict.sh pack 目录     # 重新生成之后压回应用里，没变的不会重压
+scripts/dict.py unpack 目录   # 下载并解压，得到 zh.bin moe.bin jp.bin en.bin ja.bin hant.bin
+scripts/dict.py pack 目录     # 重新生成之后压缩，没变的不会重压；怎么发布见 docs/development.md
 ```
 
-下面是从原始数据重新生成它们的步骤。以下命令假定 `$W` 是工作目录，`T=target/release/ayano-tools`（`cd engine && cargo build --release -p ayano-tools`）。
+下面是从原始数据重新生成它们的步骤。以下命令假定 `$W` 是工作目录，`T=target/release/ayano-tools`（`cargo build --release -p ayano-tools`）。
 
 ## 1. 原始数据
 
@@ -75,7 +75,7 @@ $T lm-zh $W/base.bin $W/counts zh.bin lccc:3 subs:4 zhihu0:2 zhihu1:2 zhihu2:2 z
 - 数字后面接什么词：单独数，不算进别的统计（12 岁、3 个；句子几乎不会以“岁”开头）。字母和假名后面当作不知道前面是什么。
 - 每个词后面句子结束的概率，整句候选排序时算进去。打字的人也可能只是停一下（`PAUSE`，一成），所以不会全信它：全信的话，一次只打一到三个字时首选会掉 1.2 个百分点。
 
-`PAIRS` 和 `TRIPLES` 越大词典越小。默认值下语言模型约 60 MB，和以前 `PRUNE=24` 的二元组差不多大，压进应用后反而小 2.3 MB。
+`PAIRS` 和 `TRIPLES` 越大词典越小。默认值下语言模型约 60 MB，和以前 `PRUNE=24` 的二元组差不多大，压缩后反而小 2.3 MB。
 
 `lm` 会把约三千分之一的句子留出来不参与统计（`zh.held.txt`），`data/scripts/make_eval.py` 用它们生成评测集。
 

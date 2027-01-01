@@ -1,11 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["crates/ayano", "crates/tools"]
+members = ["crates/ayano", "crates/capi", "crates/tools"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
+repository = "https://github.com/KiriKira/ayano"
 
 [profile.release]
 opt-level = 3

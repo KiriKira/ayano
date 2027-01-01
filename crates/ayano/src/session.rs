@@ -70,6 +70,8 @@ impl Session {
         if let Some(mut j) = self.japan.take() { for z in self.chinese() { z.japan = None; } if let Some(j) = Arc::get_mut(&mut j) { j.set_book(index::japan(&dir)); } for z in self.chinese() { z.japan = Some(j.clone()); } self.japan = Some(j); }
         self.letters = Letters::load(&dir).map(Arc::new); self.take_in(); self.reset();
     }
+    /// Have the dictionary read ahead, it is about to be used all the time.
+    pub fn prefetch(&self, l: Lang) { match l { Lang::Zh | Lang::Hant => if let Some(z) = self.chinese_of(l) { z.dict().prefetch() }, Lang::En => if let Some(e) = &self.en { e.dict().prefetch() }, Lang::Ja => if let Some(j) = &self.ja { j.dict().prefetch() } } }
     pub fn loaded(&self, l: Lang) -> bool { match l { Lang::En => self.en.is_some(), Lang::Ja => self.ja.is_some(), _ => self.chinese_of(l).is_some() } }
     /// Everything learned, with the id of the dictionary it refers to, in the order of `FILES`.
     fn learned(&mut self) -> [Option<(&mut User, u32)>; 4] {
@@ -200,6 +202,8 @@ impl Session {
     pub fn put(&mut self, t: &str) { self.commit.push_str(t); }
     /// What was committed and has not been handed over.
     pub fn pending(&self) -> &str { &self.commit }
+    /// Hands over what was committed, as `write` does.
+    pub fn take_commit(&mut self) -> String { std::mem::take(&mut self.commit) }
     /// The strokes behind what was just committed show where this hand draws its letters.
     fn trace(&mut self) {
         let v = match self.lang { Lang::Zh | Lang::Hant => self.zh.as_mut().map(|z| std::mem::take(&mut z.sure)).unwrap_or_default(), Lang::En => self.en.as_mut().and_then(|e| e.sure.take()).into_iter().collect(), Lang::Ja => vec![] }; if v.is_empty() { return; }
@@ -229,6 +233,9 @@ impl Session {
     pub fn preedit(&self) -> String { match self.lang { Lang::Zh | Lang::Hant => self.zh.as_ref().map_or(String::new(), Zh::preedit), Lang::En => self.en.as_ref().map_or(String::new(), |e| e.typed().to_string()), Lang::Ja => self.ja.as_ref().map_or(String::new(), Ja::preedit) } }
     pub fn will_fix(&self) -> bool { self.lang == Lang::En && self.en.as_ref().is_some_and(En::will_fix) }
 
+    /// The syllables to show beside the candidates, for `syllable`, and how many of them were picked. Those are in front, and behind them is what the next one may be.
+    /// On nine keys there are always some, otherwise only while `firsts` is set.
+    pub fn side(&self) -> (Vec<&'static str>, usize) { match &self.zh { Some(z) if self.lang == Lang::Zh => if z.scheme() == Scheme::T9 { (z.head_syllables().into_iter().map(|x| x.0).collect(), 0) } else if self.firsts { (z.told().iter().copied().chain(z.next_syllables()).map(|x| z.spelled(x.0)).collect(), z.told().len()) } else { (vec![], 0) }, _ => (vec![], 0) } }
     /// flags | total | commit | preedit | side list | pieces of the composition | page of candidates. Strings are length-prefixed.
     /// Returns the number of u16 written.
     pub fn write(&mut self, from: usize, max: usize, out: &mut [u16]) -> usize {
@@ -236,8 +243,8 @@ impl Session {
         let mut w = Out { o: out, p: 0 };
         w.u(self.is_composing() as u16 | (self.will_fix() as u16) << 1); w.u(total.min(65535) as u16);
         let c = std::mem::take(&mut self.commit); w.s(&c); w.s(&self.preedit());
-        // Each syllable comes with a 1 if it was picked. Those are in front, and behind them is what the next one may be.
-        let (side, picked): (Vec<&str>, usize) = match &self.zh { Some(z) if self.lang == Lang::Zh => if z.scheme() == Scheme::T9 { (z.head_syllables().into_iter().map(|x| x.0).collect(), 0) } else if self.firsts { (z.told().iter().copied().chain(z.next_syllables()).map(|x| z.spelled(x.0)).collect(), z.told().len()) } else { (vec![], 0) }, _ => (vec![], 0) };
+        // Each syllable comes with a 1 if it was picked.
+        let (side, picked) = self.side();
         w.u(side.len() as u16); for (i, t) in side.iter().enumerate() { w.u((i < picked) as u16); w.s(t); }
         // Each piece comes with a 1 if it was chosen. In front of them: how many stand before the place where keys go, times two, one more if the last of those is typed anew; 65535 behind them all.
         let (line, place) = match &self.zh { Some(z) if self.lang == Lang::Zh => { let v = z.line(); let p = z.place(&v); (v, p) } _ => (vec![], None) };

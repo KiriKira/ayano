@@ -1,0 +1,24 @@
+name: 词库
+
+# scripts/dict.py publish pushes the files to a branch. Here they become a release, and the branch goes, so that no clone ever has them.
+on:
+  push:
+    branches: ['publish/dict-*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          T=$(head -1 dict/lock); [ "publish/$T" = "$GITHUB_REF_NAME" ] || { echo "::error::dict/lock 里是 $T"; exit 1; }
+          cd dict; tail -n +2 lock | sha256sum --check --strict; FILES=$(tail -n +2 lock | sed 's/.*  //')
+          # The tag goes on main: on this branch it would keep the files in every clone.
+          printf '%s\n' "引擎用的词典，由 \`scripts/dict.py\` 下载。来历和许可证见附件里的 NOTICE.md 和 dictionaries.txt，\`moe.0.xz\` 仅限非商业使用。" > "$RUNNER_TEMP/notes.md"
+          gh release create "$T" $FILES ../NOTICE.md ../licenses/dictionaries.txt --target main --latest=false --title "词典 ${T#dict-}" --notes-file "$RUNNER_TEMP/notes.md"
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$GITHUB_REF_NAME"

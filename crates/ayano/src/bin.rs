@@ -86,14 +86,15 @@ impl Container {
         let ptr = self.own.bytes()[o..].as_ptr() as *const T;
         Ok(Sec { ptr, len: l / std::mem::size_of::<T>(), _own: self.own.clone(), _p: PhantomData })
     }
-    /// Ask the kernel to read ahead the given sections, off the UI thread.
-    #[cfg(unix)]
     /// Unmap the pages without forgetting them: they stay in the system's page cache, where they cost this process
     /// nothing and can be dropped under memory pressure. The next access maps them again, without reading the disk.
     pub fn release(&self) {
         // SAFETY: a file mapping that is never written; dropped pages come back with the same contents.
         #[cfg(unix)] if let Backing::Map(m, ..) = &*self.own { let _ = unsafe { m.unchecked_advise(memmap2::UncheckedAdvice::DontNeed) }; }
     }
+    /// Ask the kernel to read ahead the given sections, off the UI thread. Elsewhere than on Unix they are read when they are needed.
+    #[cfg(not(unix))] pub fn prefetch(&self, _: &[&[u8; 4]]) {}
+    #[cfg(unix)]
     pub fn prefetch(&self, tags: &[&[u8; 4]]) {
         if let Backing::Map(m, delta, _) = &*self.own {
             for t in tags {

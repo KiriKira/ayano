@@ -1,0 +1,23 @@
+name: 发布
+
+# Tags the version in Cargo.toml, once its tests have passed on main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          V=v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          ! gh release view "$V" > /dev/null 2>&1 || { echo "::error::$V 已经发布过，先改 Cargo.toml 里的版本号"; exit 1; }
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)" -gt 0 ] || { echo "::error::这个提交的测试还没有通过"; exit 1; }
+          gh release create "$V" --target "$GITHUB_SHA" --title "Ayano $V" --generate-notes

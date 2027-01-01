@@ -1,5 +1,7 @@
 [package]
 name = "ayano-tools"
+description = "Builds and evaluates the dictionaries of Ayano"
+repository.workspace = true
 version.workspace = true
 edition.workspace = true
 license.workspace = true
